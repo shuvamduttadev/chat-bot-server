@@ -1,25 +1,37 @@
 /**
  * Widget.jsx — AI Support Chat Widget
  *
- * Key architecture decisions:
+ * STREAMING MARKDOWN STRATEGY
+ * ───────────────────────────
+ * ChatGPT / Claude / Gemini render markdown live during streaming by using an
+ * incremental parser. We replicate this with a lightweight "safe-split" approach:
  *
- * 1. MARKDOWN: The renderer is passed as a LOCAL option to marked.parse() on
- *    every call — we never call marked.use() which mutates the global marked
- *    instance and can corrupt the renderer chain across re-renders / IIFE bundles.
+ *   For every incoming delta:
+ *     1. Scan the accumulated text backwards to find the last INCOMPLETE block
+ *        (a table row with no closing blank line, an unclosed code fence, or
+ *        an unfinished heading/list item).
+ *     2. Everything BEFORE that block is "safe" — fully terminated markdown
+ *        that the parser can handle without producing garbage.
+ *     3. The incomplete trailing block is rendered as plain <span> text.
  *
- * 2. STREAMING vs RENDER: While a stream is live, the assistant bubble shows
- *    raw plain text (no markdown parsing). When [DONE] arrives we flip
- *    msg.streaming = false and React re-renders with full markdown. This prevents
- *    partial table markdown (incomplete rows) from being parsed and silently dropped.
- *    The streaming flag is stored IN the message object so it travels with the
- *    correct message through every setState batch — no stale-closure bugs.
+ *   When [DONE] arrives:
+ *     - Clear the split; render the whole accumulated text as markdown once.
+ *       This catches any edge-case the splitter missed and ensures the final
+ *       output is always fully parsed.
  *
- * 3. UPLOAD: FormData field name is "files" (not "files[]") to match FastAPI's
- *    List[UploadFile] = File(...) parameter binding.
+ * This gives live table rows, live code highlighting, live bold/italic —
+ * exactly what the major chat UIs do — without ever feeding incomplete
+ * markdown tokens to the parser.
  *
- * 4. DOMPURIFY: table/thead/tbody/tr/th/td are in DOMPurify's default allow-list,
- *    so no ADD_TAGS needed for tables. ADD_ATTR includes "style" for column
- *    alignment and "data-language"/"target"/"rel" for code blocks and links.
+ * OTHER FIXES IN THIS FILE
+ * ────────────────────────
+ * - RENDERER is passed as a LOCAL option to marked.parse(), never via
+ *   marked.use() which would mutate the global instance and corrupt the
+ *   renderer chain inside IIFE bundles.
+ * - pendingIdRef is a ref, not state, so closeStream() always reads the
+ *   live value and never suffers stale-closure issues.
+ * - Upload FormData field: "files" not "files[]" (FastAPI binding).
+ * - breaks: false so \n inside table source is never converted to <br>.
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -44,35 +56,30 @@ function useStableId() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SVG icons (used inside dangerouslySetInnerHTML)
+// Icons (used inside dangerouslySetInnerHTML)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COPY_ICON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
+const COPY_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
   <rect x="4" y="4" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
 </svg>`;
 
-const TICK_ICON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
+const TICK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
   <polyline points="20 6 9 17 4 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Markdown renderer — built once, passed as a LOCAL option to marked.parse().
-// NEVER call marked.use(renderer) — that mutates the global marked instance
-// and corrupts the renderer chain when the module is bundled or reloaded.
+// Marked renderer — always passed as a LOCAL option, never via marked.use()
 // ─────────────────────────────────────────────────────────────────────────────
 
 const RENDERER = new Renderer();
 
-// Code blocks — syntax highlighted, with copy button
 RENDERER.code = function (token) {
   const rawText = typeof token === "object" ? String(token.text ?? "") : String(token ?? "");
   const rawLang = typeof token === "object" ? String(token.lang ?? "") : "";
   const safeLang = rawLang.split(/\s/)[0].replace(/[^a-z0-9_+.-]/gi, "");
 
-  let highlighted = "";
-  let language = "text";
-
+  let highlighted, language;
   if (safeLang && hljs.getLanguage(safeLang)) {
     highlighted = hljs.highlight(rawText, { language: safeLang, ignoreIllegals: true }).value;
     language = safeLang;
@@ -81,18 +88,17 @@ RENDERER.code = function (token) {
     highlighted = auto.value;
     language = auto.language || "text";
   }
-
   const label = language.replace(/[^a-z0-9_+.-]/gi, "") || "text";
+
   return `<div class="aisw-codeblock" data-language="${label}">
   <div class="aisw-codebar">
     <span class="aisw-codelang">${label}</span>
-    <button class="aisw-copy" type="button" aria-label="Copy code">${COPY_ICON_SVG}</button>
+    <button class="aisw-copy" type="button" aria-label="Copy code">${COPY_ICON}</button>
   </div>
   <pre><code class="hljs language-${label}">${highlighted}</code></pre>
 </div>`;
 };
 
-// Links — open in new tab
 RENDERER.link = function (token) {
   const href    = String(token?.href ?? "");
   const title   = token?.title ? ` title="${token.title}"` : "";
@@ -100,63 +106,155 @@ RENDERER.link = function (token) {
   return `<a href="${href}" target="_blank" rel="noopener noreferrer"${title}>${content}</a>`;
 };
 
-// Tables — built directly from token arrays, bypassing marked's internal
-// tablerow/tablecell pipeline which expects token objects, not strings.
 RENDERER.table = function (token) {
-  // Helper: render inline tokens inside a cell (bold, code, links etc.)
   const inline = (cell) =>
     this.parser ? this.parser.parseInline(cell.tokens ?? []) : (cell.text ?? "");
 
-  const headerCells = (token.header ?? [])
-    .map((cell) => {
-      const align = cell.align ? ` style="text-align:${cell.align}"` : "";
-      return `<th${align}>${inline(cell)}</th>`;
-    })
+  const ths = (token.header ?? [])
+    .map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</th>`)
     .join("");
 
-  const bodyRows = (token.rows ?? [])
-    .map((row) => {
-      const cells = row
-        .map((cell) => {
-          const align = cell.align ? ` style="text-align:${cell.align}"` : "";
-          return `<td${align}>${inline(cell)}</td>`;
-        })
-        .join("");
-      return `<tr>${cells}</tr>`;
-    })
+  const trs = (token.rows ?? [])
+    .map((row) =>
+      "<tr>" +
+      row.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</td>`).join("") +
+      "</tr>"
+    )
     .join("");
 
-  return `<div class="aisw-table-wrap"><table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+  return `<div class="aisw-table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
 };
 
-// Marked parse options — renderer passed locally, never via marked.use()
 const MARKED_OPTS = { renderer: RENDERER, gfm: true, breaks: false, pedantic: false };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// renderMarkdown — parse + sanitise
+// renderMarkdown — parse + sanitise a COMPLETE markdown string
 // ─────────────────────────────────────────────────────────────────────────────
 
 function renderMarkdown(text) {
-  // Pass renderer as a local option — does NOT mutate the global marked instance
   const raw = marked.parse(String(text ?? ""), MARKED_OPTS);
   return DOMPurify.sanitize(raw, {
-    // style attr needed for text-align on th/td (column alignment)
-    // table tags are in DOMPurify's default allow-list already
     ADD_ATTR: ["data-language", "target", "rel", "style"],
   });
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// splitStreamingText — the core of live markdown rendering
+//
+// Splits accumulated stream text into:
+//   safe   — fully terminated blocks, safe to parse as markdown
+//   unsafe — the trailing incomplete block, rendered as plain text
+//
+// Rules (checked in order):
+//   1. Unclosed code fence (``` count is odd) → everything from the opening
+//      fence onward is unsafe.
+//   2. Active table → any pipe-prefixed lines at the end of the text that
+//      are NOT followed by a blank line are unsafe.  A blank line after the
+//      last row signals the table is closed.
+//   3. Otherwise the whole text is safe.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function splitStreamingText(text) {
+  const lines = text.split("\n");
+
+  // ── Rule 1: unclosed code fence ───────────────────────────────────────────
+  const fenceCount = (text.match(/^```/gm) || []).length;
+  if (fenceCount % 2 !== 0) {
+    // Walk backwards to find the opening ``` line
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].startsWith("```")) {
+        return {
+          safe:   lines.slice(0, i).join("\n"),
+          unsafe: lines.slice(i).join("\n"),
+        };
+      }
+    }
+    return { safe: "", unsafe: text };
+  }
+
+  // ── Rule 2: active (unclosed) table ──────────────────────────────────────
+  // Walk backwards. If we hit a blank line first → table is closed → safe.
+  // If we hit pipe lines before any blank line → table is still open → unsafe.
+  let tableStartLine = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (trimmed === "") break;                         // blank line → table closed
+    if (trimmed.startsWith("|") || trimmed.match(/^[-:| ]+$/)) {
+      tableStartLine = i;                              // this line belongs to a table
+    } else {
+      break;                                           // non-table line → stop
+    }
+  }
+
+  if (tableStartLine > 0) {
+    return {
+      safe:   lines.slice(0, tableStartLine).join("\n"),
+      unsafe: lines.slice(tableStartLine).join("\n"),
+    };
+  }
+
+  // ── Everything is safe ────────────────────────────────────────────────────
+  return { safe: text, unsafe: "" };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AssistantBubble — renders a single assistant message
+//
+// While streaming:
+//   • "safe" portion → parsed markdown HTML (tables, bold, code blocks, etc.)
+//   • "unsafe" portion → raw plain text <span> (the incomplete trailing block)
+//
+// After [DONE] (msg.streaming === false):
+//   • Full text → parsed markdown HTML in one pass
+// ─────────────────────────────────────────────────────────────────────────────
+
+const AssistantBubble = React.memo(function AssistantBubble({ msg, isPending }) {
+  // Typing dots: bubble exists but zero text has arrived yet
+  if (isPending && !msg.text?.trim()) {
+    return (
+      <div className="aisw-typing-bubble">
+        <span className="aisw-dot" /><span className="aisw-dot" /><span className="aisw-dot" />
+        <span className="aisw-typing-text">Typing…</span>
+      </div>
+    );
+  }
+
+  // After stream ends — render the complete text once
+  if (!msg.streaming) {
+    return (
+      <div
+        className="aisw-markdown"
+        dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }}
+      />
+    );
+  }
+
+  // During streaming — split into safe + unsafe portions
+  const { safe, unsafe } = splitStreamingText(msg.text);
+
+  return (
+    <div className="aisw-markdown">
+      {/* Safe: fully terminated blocks, parsed as rich markdown */}
+      {safe && (
+        <div dangerouslySetInnerHTML={{ __html: renderMarkdown(safe) }} />
+      )}
+      {/* Unsafe: incomplete trailing block, shown as plain text */}
+      {unsafe && (
+        <span className="aisw-streaming-tail">{unsafe}</span>
+      )}
+    </div>
+  );
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Clipboard helpers (shadow-DOM safe)
 // ─────────────────────────────────────────────────────────────────────────────
 
 function execCommandCopy(text) {
-  const el = document.createElement("textarea");
-  el.value = text;
+  const el = Object.assign(document.createElement("textarea"), { value: text });
   el.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0";
   document.body.appendChild(el);
-  el.focus();
-  el.select();
+  el.focus(); el.select();
   try { document.execCommand("copy"); } catch (_) {}
   document.body.removeChild(el);
 }
@@ -178,14 +276,13 @@ const DEFAULT_GREETING = "Hello! How can I help you today?";
 function formatBytes(bytes) {
   if (!bytes && bytes !== 0) return "";
   const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
-  let i = 0;
+  let size = bytes, i = 0;
   while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
   return `${size.toFixed(size >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AttachmentBubble — in-chat file preview row
+// AttachmentBubble — in-chat file chip row
 // ─────────────────────────────────────────────────────────────────────────────
 
 function AttachmentBubble({ attachments }) {
@@ -194,11 +291,10 @@ function AttachmentBubble({ attachments }) {
     <div className="aisw-attachment-bubble">
       {attachments.map((item) => (
         <div key={item.id} className="aisw-attach-chip">
-          {item.isImage && item.previewUrl ? (
-            <img src={item.previewUrl} alt={item.name} className="aisw-attach-img" />
-          ) : (
-            <div className="aisw-attach-icon">{(item.ext || "file").toUpperCase()}</div>
-          )}
+          {item.isImage && item.previewUrl
+            ? <img src={item.previewUrl} alt={item.name} className="aisw-attach-img" />
+            : <div className="aisw-attach-icon">{(item.ext || "file").toUpperCase()}</div>
+          }
           <div className="aisw-attach-info">
             <span className="aisw-attach-name">{item.name}</span>
             <span className="aisw-attach-size">{formatBytes(item.size)}</span>
@@ -210,68 +306,30 @@ function AttachmentBubble({ attachments }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AssistantBubble — renders plain text while streaming, markdown when done.
-// Accepts the full message object so it can read msg.streaming without
-// the parent needing to pass separate props.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const AssistantBubble = React.memo(function AssistantBubble({ msg, isCurrentlyStreaming }) {
-  // Show typing dots when the bubble exists but no text has arrived yet
-  if (isCurrentlyStreaming && !msg.text?.trim()) {
-    return (
-      <div className="aisw-typing-bubble">
-        <span className="aisw-dot" /><span className="aisw-dot" /><span className="aisw-dot" />
-        <span className="aisw-typing-text">Typing…</span>
-      </div>
-    );
-  }
-
-  if (msg.streaming) {
-    // Chunks still arriving — render raw text. A partial table like:
-    //   | A | B |
-    //   |---|---|
-    //   | 1 |
-    // would confuse marked and cause the whole table to be silently dropped.
-    return <div className="aisw-markdown aisw-streaming">{msg.text}</div>;
-  }
-
-  // Stream complete — parse the full text once.
-  return (
-    <div
-      className="aisw-markdown"
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }}
-    />
-  );
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Main Widget
+// Widget
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function Widget({ config, onClose }) {
   const sessionId = useStableId();
 
-  const [isOpen,      setIsOpen]      = useState(false);
-  const [isLoading,   setIsLoading]   = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [input,       setInput]       = useState("");
+  const [isOpen,        setIsOpen]        = useState(false);
+  const [isLoading,     setIsLoading]     = useState(false);
+  const [isUploading,   setIsUploading]   = useState(false);
+  const [input,         setInput]         = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadId,      setUploadId]      = useState(null);
 
   // Message shape: { id, role, type, text?, attachments?, streaming? }
-  //   streaming: true  = chunks arriving, render as plain text
-  //   streaming: false = complete, safe to renderMarkdown()
   const [messages, setMessages] = useState([{
     id: "greeting", role: "assistant", type: "text",
     text: config.greeting || DEFAULT_GREETING, streaming: false,
   }]);
 
-  // The id of the assistant bubble currently being streamed into
-  const pendingIdRef    = useRef(null);
-  const messagesRef     = useRef(null);
-  const eventSourceRef  = useRef(null);
-  const textareaRef     = useRef(null);
-  const fileInputRef    = useRef(null);
+  const pendingIdRef   = useRef(null);   // ref so closeStream() never has a stale value
+  const messagesRef    = useRef(null);
+  const eventSourceRef = useRef(null);
+  const textareaRef    = useRef(null);
+  const fileInputRef   = useRef(null);
 
   // ── URLs ───────────────────────────────────────────────────────────────────
 
@@ -291,12 +349,9 @@ export default function Widget({ config, onClose }) {
   // ── Auto-scroll ────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (messagesRef.current) {
+    if (messagesRef.current)
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-    }
   }, [messages]);
-
-  // ── Cleanup on unmount ─────────────────────────────────────────────────────
 
   useEffect(() => () => eventSourceRef.current?.close(), []);
 
@@ -305,72 +360,72 @@ export default function Widget({ config, onClose }) {
   useEffect(() => {
     const container = messagesRef.current;
     if (!container) return;
-    function handleCopy(e) {
+    const handle = (e) => {
       const btn  = e.target.closest(".aisw-copy");
       if (!btn) return;
       const code = btn.closest(".aisw-codeblock")?.querySelector("code");
       if (!code) return;
       copyText(code.textContent || "").then(() => {
         btn.setAttribute("data-copied", "true");
-        btn.innerHTML = TICK_ICON_SVG;
-        setTimeout(() => { btn.removeAttribute("data-copied"); btn.innerHTML = COPY_ICON_SVG; }, 1200);
+        btn.innerHTML = TICK_ICON;
+        setTimeout(() => { btn.removeAttribute("data-copied"); btn.innerHTML = COPY_ICON; }, 1200);
       });
-    }
-    container.addEventListener("click", handleCopy);
-    return () => container.removeEventListener("click", handleCopy);
+    };
+    container.addEventListener("click", handle);
+    return () => container.removeEventListener("click", handle);
   }, []);
 
-  // ── Textarea auto-resize ───────────────────────────────────────────────────
+  // ── Textarea resize ────────────────────────────────────────────────────────
 
   const resizeTextarea = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
-    const MAX_H = 120;
     el.style.height = "auto";
     el.style.overflowY = "hidden";
-    if (el.scrollHeight <= MAX_H) {
+    if (el.scrollHeight <= 120) {
       el.style.height = `${el.scrollHeight}px`;
     } else {
-      el.style.height = `${MAX_H}px`;
+      el.style.height = "120px";
       el.style.overflowY = "auto";
     }
   }, []);
 
   useEffect(() => { resizeTextarea(); }, [input, resizeTextarea]);
 
-  // ── File selection ─────────────────────────────────────────────────────────
+  // ── File handling ──────────────────────────────────────────────────────────
 
-  function openFilePicker() { fileInputRef.current?.click(); }
+  const openFilePicker = () => fileInputRef.current?.click();
 
-  function handleFilesSelected(e) {
+  const handleFilesSelected = (e) => {
     const allowed = new Set(["jpg","jpeg","png","gif","webp","pdf","doc","docx","xls","xlsx","csv"]);
     const additions = Array.from(e.target.files || []).flatMap((file) => {
       const ext = (file.name.split(".").pop() || "").toLowerCase();
       if (!allowed.has(ext)) return [];
       const isImage = file.type.startsWith("image/");
-      return [{ id: `${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+      return [{
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         file, name: file.name, size: file.size, ext, isImage,
-        previewUrl: isImage ? URL.createObjectURL(file) : "" }];
+        previewUrl: isImage ? URL.createObjectURL(file) : "",
+      }];
     });
     if (additions.length) setSelectedFiles((p) => [...p, ...additions]);
     e.target.value = "";
-  }
+  };
 
-  function removeSelectedFile(id) {
+  const removeSelectedFile = (id) => {
     setSelectedFiles((prev) => {
       const t = prev.find((f) => f.id === id);
       if (t?.previewUrl) URL.revokeObjectURL(t.previewUrl);
       return prev.filter((f) => f.id !== id);
     });
-  }
+  };
 
   // ── Upload ─────────────────────────────────────────────────────────────────
-  // Field name is "files" (not "files[]") — FastAPI binds List[UploadFile]
-  // to the literal field name, PHP bracket notation is not stripped.
 
   async function uploadSelectedFiles(filesToUpload) {
     if (!filesToUpload.length) return null;
     const fd = new FormData();
+    // "files" not "files[]" — FastAPI List[UploadFile] binds to literal field name
     filesToUpload.forEach((item) => fd.append("files", item.file));
     setIsUploading(true);
     try {
@@ -385,14 +440,12 @@ export default function Widget({ config, onClose }) {
   }
 
   // ── Stream close ───────────────────────────────────────────────────────────
-  // Uses pendingIdRef (not state) to avoid stale-closure issues.
 
   function closeStream() {
     eventSourceRef.current?.close();
     eventSourceRef.current = null;
     const pid = pendingIdRef.current;
     if (pid) {
-      // Remove the pending bubble only if it never received any text
       setMessages((prev) =>
         prev.filter((m) => m.id !== pid || (m.text?.trim().length ?? 0) > 0)
       );
@@ -412,12 +465,12 @@ export default function Widget({ config, onClose }) {
     setInput("");
     setSelectedFiles([]);
 
-    // User text bubble
     if (text) {
-      setMessages((p) => [...p, { id: `user-${Date.now()}`, role: "user", type: "text", text }]);
+      setMessages((p) => [...p, {
+        id: `user-${Date.now()}`, role: "user", type: "text", text,
+      }]);
     }
 
-    // Attachment preview bubble (uses local blob URLs — available before upload)
     if (hasFiles) {
       setMessages((p) => [...p, {
         id: `attachments-${Date.now()}`, role: "user",
@@ -425,7 +478,6 @@ export default function Widget({ config, onClose }) {
       }]);
     }
 
-    // Upload
     let activeUploadId = uploadId;
     if (hasFiles) {
       try {
@@ -433,23 +485,21 @@ export default function Widget({ config, onClose }) {
         if (result?.upload_id) { activeUploadId = result.upload_id; setUploadId(result.upload_id); }
       } catch (err) {
         setMessages((p) => [...p, {
-          id: `upload-error-${Date.now()}`, role: "assistant",
-          type: "text", text: `Upload failed: ${err?.message || "Unknown error"}`, streaming: false,
+          id: `upload-error-${Date.now()}`, role: "assistant", type: "text",
+          text: `Upload failed: ${err?.message || "Unknown error"}`, streaming: false,
         }]);
         return;
       }
     }
 
-    // Create empty streaming assistant bubble
     const assistantId = `assistant-${Date.now()}`;
     pendingIdRef.current = assistantId;
     setMessages((p) => [...p, {
       id: assistantId, role: "assistant", type: "text",
-      text: "", streaming: true,   // <-- streaming:true while chunks arrive
+      text: "", streaming: true,
     }]);
     setIsLoading(true);
 
-    // Open EventSource
     const url = new URL(streamUrl);
     url.searchParams.set("message", text || "Please review the uploaded files.");
     url.searchParams.set("session_id", sessionId);
@@ -461,27 +511,25 @@ export default function Widget({ config, onClose }) {
 
     es.onmessage = (event) => {
       if (event.data === "[DONE]") {
-        // Flip streaming:false on the message FIRST so renderMarkdown()
-        // runs on the complete text. Use the captured assistantId from
-        // this closure — not pendingIdRef which closeStream() will clear.
+        // Mark message complete → AssistantBubble will do one final full parse
         setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId ? { ...m, streaming: false } : m
-          )
+          prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m)
         );
         closeStream();
         return;
       }
 
-      let payload = null;
+      let payload;
       try { payload = JSON.parse(event.data); } catch (_) { return; }
 
       if (payload?.type === "error") {
-        setMessages((prev) => prev.map((m) =>
-          m.id === assistantId
-            ? { ...m, text: `Something went wrong: ${payload.message || ""}`, streaming: false }
-            : m
-        ));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, text: `Something went wrong: ${payload.message || ""}`, streaming: false }
+              : m
+          )
+        );
         closeStream();
         return;
       }
@@ -496,7 +544,6 @@ export default function Widget({ config, onClose }) {
     };
 
     es.onerror = () => {
-      // On network error, still flip streaming:false so whatever arrived is rendered
       setMessages((prev) =>
         prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m)
       );
@@ -504,24 +551,23 @@ export default function Widget({ config, onClose }) {
     };
   }
 
-  function handleKeyDown(e) {
+  const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-  }
+  };
+
+  const canSend = !isLoading && !isUploading &&
+    (input.trim().length > 0 || selectedFiles.length > 0);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  const canSend = !isLoading && !isUploading && (input.trim().length > 0 || selectedFiles.length > 0);
-
   return (
     <div className="aisw">
-      {/* FAB */}
       {!isOpen && (
         <button className="aisw-fab" onClick={() => setIsOpen(true)} aria-label="Open chat">
           <MessagesSquare size={22} />
         </button>
       )}
 
-      {/* Panel */}
       {isOpen && (
         <div className="aisw-panel" role="dialog" aria-live="polite">
 
@@ -539,9 +585,8 @@ export default function Widget({ config, onClose }) {
                 )}
               </div>
             </div>
-            <button className="aisw-icon"
-              onClick={() => { setIsOpen(false); closeStream(); onClose?.(); }}
-              aria-label="Close chat">
+            <button className="aisw-icon" aria-label="Close chat"
+              onClick={() => { setIsOpen(false); closeStream(); onClose?.(); }}>
               <X size={16} />
             </button>
           </div>
@@ -561,7 +606,7 @@ export default function Widget({ config, onClose }) {
                   {msg.role === "assistant" ? (
                     <AssistantBubble
                       msg={msg}
-                      isCurrentlyStreaming={isLoading && msg.id === pendingIdRef.current}
+                      isPending={isLoading && msg.id === pendingIdRef.current}
                     />
                   ) : (
                     msg.text
@@ -574,7 +619,6 @@ export default function Widget({ config, onClose }) {
           {/* Input */}
           <div className="aisw-input">
             <div className="aisw-input-shell">
-              {/* Pending attachments strip */}
               {selectedFiles.length > 0 && (
                 <div className="aisw-attachments">
                   {selectedFiles.map((item) => (

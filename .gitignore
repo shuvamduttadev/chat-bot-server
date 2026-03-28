@@ -1,0 +1,5 @@
+# Frontend
+/widget/node_modules/
+
+# Backend
+/server/venv/
