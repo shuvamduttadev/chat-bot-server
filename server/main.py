@@ -3,13 +3,13 @@ import os
 import time
 import uuid
 import logging
-from typing import Dict, List, Optional
+from typing import AsyncIterator, Dict, List, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
+from openai import AsyncOpenAI, APIError, APIConnectionError, APITimeoutError, APIStatusError
 
 load_dotenv()
 
@@ -19,29 +19,29 @@ logger = logging.getLogger("ai-support")
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-OPENAI_API_KEY   = os.getenv("OPENAI_API_KEY", "")
-OPENAI_BASE_URL  = os.getenv("OPENAI_BASE_URL", "").strip() or None
-OPENAI_MODEL     = os.getenv("OPENAI_MODEL", "gpt-4o")
-OPENAI_TIMEOUT   = float(os.getenv("OPENAI_TIMEOUT", "60"))
-SYSTEM_PROMPT    = os.getenv(
+OPENAI_API_KEY    = os.getenv("OPENAI_API_KEY", "")
+OPENAI_BASE_URL   = os.getenv("OPENAI_BASE_URL", "").strip() or None
+OPENAI_MODEL      = os.getenv("OPENAI_MODEL", "gpt-4o")
+OPENAI_TIMEOUT    = float(os.getenv("OPENAI_TIMEOUT", "60"))
+SYSTEM_PROMPT     = os.getenv(
     "SYSTEM_PROMPT",
     "You are a helpful support agent for this website. Keep answers concise and friendly.",
 )
-MAX_HISTORY      = int(os.getenv("MAX_HISTORY", "12"))
-ALLOWED_ORIGINS  = [
+MAX_HISTORY       = int(os.getenv("MAX_HISTORY", "12"))
+ALLOWED_ORIGINS   = [
     o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()
 ]
-UPLOAD_DIR       = os.path.join(os.path.dirname(__file__), "uploads")
+UPLOAD_DIR        = os.path.join(os.path.dirname(__file__), "uploads")
 ALLOWED_UPLOAD_EXTS = {
     "jpg", "jpeg", "png", "gif", "webp",
     "pdf", "doc", "docx", "xls", "xlsx", "csv", "txt",
 }
-MAX_UPLOAD_SIZE  = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10")) * 1024 * 1024
+MAX_UPLOAD_SIZE   = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10")) * 1024 * 1024
 MAX_EXTRACT_CHARS = int(os.getenv("MAX_EXTRACT_CHARS", "8000"))
 
-# In-memory stores  (replace with Redis / a DB in production)
-UPLOADS:  Dict[str, Dict]        = {}
-SESSIONS: Dict[str, List[Dict]]  = {}
+# In-memory stores (swap for Redis / DB in production)
+UPLOADS:  Dict[str, Dict]       = {}
+SESSIONS: Dict[str, List[Dict]] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -64,14 +64,25 @@ def parse_default_headers() -> Dict[str, str]:
 DEFAULT_HEADERS = parse_default_headers()
 
 
-def get_client() -> OpenAI:
-    """Return a configured OpenAI client.
-
-    Works with any OpenAI-compatible endpoint (Ollama, Azure, Groq, etc.)
-    by pointing OPENAI_BASE_URL at the provider's base URL.
+def get_async_client() -> AsyncOpenAI:
     """
-    return OpenAI(
-        api_key=OPENAI_API_KEY,
+    Return a fully async OpenAI-compatible client.
+
+    FIX — GeneratorExit / threadpool crash:
+    The previous code used the synchronous `OpenAI` client inside a plain
+    `def` generator.  Starlette had to run that generator in a threadpool via
+    iterate_in_threadpool().  When the HTTP client disconnected mid-stream,
+    Starlette cancelled the async task but the sync generator in the worker
+    thread never received close(), producing:
+        "generator ignored GeneratorExit"
+    and the subsequent ASGI ExceptionGroup.
+
+    Using AsyncOpenAI + `async def` event_generator keeps everything on the
+    event loop.  StreamingResponse iterates async generators natively —
+    no threadpool, cancellation propagates cleanly.
+    """
+    return AsyncOpenAI(
+        api_key=OPENAI_API_KEY or "sk-placeholder",
         base_url=OPENAI_BASE_URL,
         default_headers=DEFAULT_HEADERS,
         timeout=OPENAI_TIMEOUT,
@@ -89,7 +100,6 @@ def get_session_messages(session_id: str) -> List[Dict]:
 
 
 def build_messages(history: List[Dict]) -> List[Dict]:
-    """Prepend system prompt and keep only the last MAX_HISTORY turns."""
     trimmed = history[-MAX_HISTORY:] if MAX_HISTORY > 0 else history
     return [{"role": "system", "content": SYSTEM_PROMPT}] + trimmed
 
@@ -109,7 +119,6 @@ def safe_filename(name: str) -> str:
 
 
 def extract_text(path: str, ext: str) -> str:
-    """Return a plain-text excerpt for text-based files only."""
     if ext not in ("csv", "txt"):
         return ""
     try:
@@ -124,11 +133,11 @@ def build_upload_context(files: List[Dict]) -> str:
         return ""
     lines = ["User uploaded files:"]
     for item in files:
-        name    = str(item.get("original") or item.get("stored") or "file")
-        ext     = str(item.get("ext") or "")
-        size    = item.get("size")
-        size_s  = f"{size} bytes" if isinstance(size, int) else ""
-        label   = f"- {name}"
+        name   = str(item.get("original") or item.get("stored") or "file")
+        ext    = str(item.get("ext") or "")
+        size   = item.get("size")
+        size_s = f"{size} bytes" if isinstance(size, int) else ""
+        label  = f"- {name}"
         if ext or size_s:
             label += " (" + ", ".join(p for p in [ext, size_s] if p) + ")"
         lines.append(label)
@@ -140,20 +149,22 @@ def build_upload_context(files: List[Dict]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# OpenAI streaming  — uses the Chat Completions API which is the universal
-# standard supported by OpenAI, Azure OpenAI, Ollama, Groq, LM Studio, etc.
+# Async streaming
 # ---------------------------------------------------------------------------
 
-def stream_chat(messages: List[Dict], model: str):
-    """Stream tokens from any OpenAI-compatible Chat Completions endpoint."""
-    client = get_client()
-    response = client.chat.completions.create(
+async def stream_chat(messages: List[Dict], model: str) -> AsyncIterator[str]:
+    """
+    Async generator yielding text deltas from the Chat Completions stream.
+    Running async means client disconnects cancel this cleanly via
+    asyncio.CancelledError — no orphaned threadpool workers.
+    """
+    client = get_async_client()
+    response = await client.chat.completions.create(
         model=model,
-        messages=messages,   # type: ignore[arg-type]
+        messages=messages,  # type: ignore[arg-type]
         stream=True,
     )
-    for chunk in response:
-        # chunk.choices may be empty on the final [DONE] frame
+    async for chunk in response:
         if not chunk.choices:
             continue
         delta_content = chunk.choices[0].delta.content
@@ -165,7 +176,7 @@ def stream_chat(messages: List[Dict], model: str):
 # App
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="AI Support Agent", version="2.0.0")
+app = FastAPI(title="AI Support Agent", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -213,9 +224,9 @@ async def upload_files(files: List[UploadFile] = File(...)):
             errors.append(f"File too large: {filename}")
             continue
 
-        safe    = safe_filename(filename)
-        stored  = f"{safe}_{uuid.uuid4().hex}.{ext}"
-        path    = os.path.join(UPLOAD_DIR, stored)
+        safe   = safe_filename(filename)
+        stored = f"{safe}_{uuid.uuid4().hex}.{ext}"
+        path   = os.path.join(UPLOAD_DIR, stored)
 
         try:
             with open(path, "wb") as fh:
@@ -251,7 +262,6 @@ async def chat_stream(
     session_id: Optional[str] = Query(default=None),
     upload_id:  Optional[str] = Query(default=None),
     model:      Optional[str] = Query(default=None),
-    # app_id kept for backwards-compatibility, not used internally
     app_id:     str           = Query(default=""),
 ):
     if not message.strip():
@@ -269,61 +279,71 @@ async def chat_stream(
     active_model    = model or OPENAI_MODEL
     session_history = get_session_messages(session_id)
 
-    # ------------------------------------------------------------------
-    # Build the user turn.
-    # If the request references an upload, prepend the file context so
-    # the model knows what was attached — this was missing in the original.
-    # ------------------------------------------------------------------
     user_content = message.strip()
     if upload_id and upload_id in UPLOADS:
         file_context = UPLOADS[upload_id].get("context", "")
         if file_context:
             user_content = f"{file_context}\n\n{user_content}"
 
-    def event_generator():
-        # Accumulate tokens so we can persist the assistant turn afterwards.
-        assistant_chunks: List[str] = []
+    async def event_generator():
+        """
+        Async SSE generator — two bugs fixed vs the previous sync version:
 
-        # Add the user message only inside the generator so that a failed
-        # request does not pollute the session history (fix for the
-        # mutation-before-stream bug in the original code).
+        BUG 1 — GeneratorExit / threadpool:
+          Old code: sync `def` generator + sync `OpenAI` client
+            → Starlette ran it in iterate_in_threadpool()
+            → Client disconnect cancelled the async task but the sync
+              generator in the worker thread was never closed
+            → "generator ignored GeneratorExit" + ASGI ExceptionGroup
+          Fix: async generator + AsyncOpenAI — stays on the event loop,
+          StreamingResponse iterates it natively, cancellation is clean.
+
+        BUG 2 — AttributeError: 'APIError' has no attribute 'status_code':
+          OpenAI SDK exception hierarchy:
+            APIError            ← base class, only str(exc) available
+              APIStatusError    ← subclass with .status_code + .response
+                AuthenticationError, RateLimitError, BadRequestError, etc.
+          The old code caught `APIError` and accessed .status_code/.message
+          which only exist on APIStatusError, crashing with AttributeError.
+          Fix: catch APIStatusError first (with .status_code), then catch
+          the base APIError as a fallback (only use str(exc)).
+        """
+        assistant_chunks: List[str] = []
         session_history.append({"role": "user", "content": user_content})
 
-        yield 'data: {"type":"status","message":"connected","session_id":"' + session_id + '"}\n\n'
+        yield f'data: {json.dumps({"type": "status", "message": "connected", "session_id": session_id})}\n\n'
 
         try:
-            for delta in stream_chat(build_messages(session_history), active_model):
+            async for delta in stream_chat(build_messages(session_history), active_model):
                 assistant_chunks.append(delta)
-                payload = json.dumps({"type": "delta", "delta": delta})
-                yield f"data: {payload}\n\n"
+                yield f"data: {json.dumps({'type': 'delta', 'delta': delta})}\n\n"
 
         except (APIConnectionError, APITimeoutError) as exc:
-            # Network / timeout issues — roll back the user message
+            # Network / timeout — no HTTP status code available
             session_history.pop()
-            logger.warning("Connection error: %s", exc)
-            payload = json.dumps({"type": "error", "code": "connection_error", "message": str(exc)})
-            yield f"data: {payload}\n\n"
+            logger.warning("Connection/timeout error: %s", exc)
+            yield f"data: {json.dumps({'type': 'error', 'code': 'connection_error', 'message': str(exc)})}\n\n"
+
+        except APIStatusError as exc:
+            # HTTP-level error — .status_code IS present on this subclass
+            # e.g. 401 Unauthorized, 429 Rate Limited, 400 Bad Request
+            session_history.pop()
+            logger.error("API status error %s: %s", exc.status_code, exc.message)
+            yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'status': exc.status_code, 'message': exc.message})}\n\n"
 
         except APIError as exc:
-            # API-level errors (bad model name, quota exceeded, etc.)
+            # Base APIError for non-HTTP SDK errors (streaming decode issues, etc.)
+            # Does NOT have .status_code or .message — only str(exc).
             session_history.pop()
-            logger.error("API error %s: %s", exc.status_code, exc.message)
-            payload = json.dumps({
-                "type":    "error",
-                "code":    "api_error",
-                "status":  exc.status_code,
-                "message": exc.message,
-            })
-            yield f"data: {payload}\n\n"
+            logger.error("API error: %s", exc)
+            yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'message': str(exc)})}\n\n"
 
         except Exception as exc:
             session_history.pop()
             logger.exception("Unexpected error during stream")
-            payload = json.dumps({"type": "error", "code": "internal_error", "message": str(exc)})
-            yield f"data: {payload}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'code': 'internal_error', 'message': str(exc)})}\n\n"
 
         else:
-            # Only persist the assistant reply when the stream succeeded.
             assistant_text = "".join(assistant_chunks).strip()
             if assistant_text:
                 session_history.append({"role": "assistant", "content": assistant_text})
@@ -335,8 +355,7 @@ async def chat_stream(
         event_generator(),
         media_type="text/event-stream",
         headers={
-            # Prevent proxies / nginx from buffering SSE frames
-            "Cache-Control": "no-cache",
+            "Cache-Control":     "no-cache",
             "X-Accel-Buffering": "no",
         },
     )
@@ -344,14 +363,12 @@ async def chat_stream(
 
 @app.delete("/api/session/{session_id}")
 async def clear_session(session_id: str):
-    """Clear a session's message history (useful for 'New chat' buttons)."""
     removed = SESSIONS.pop(session_id, None)
     return {"cleared": removed is not None, "session_id": session_id}
 
 
 @app.get("/api/session/{session_id}")
 async def get_session(session_id: str):
-    """Inspect a session's current message history (useful for debugging)."""
     messages = SESSIONS.get(session_id)
     if messages is None:
         raise HTTPException(status_code=404, detail="Session not found.")
