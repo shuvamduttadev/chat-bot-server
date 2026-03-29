@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Platform Settings | Editorial AI</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Inter:wght@400;500;600&amp;display=swap"
+        rel="stylesheet" />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+        rel="stylesheet" />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+        rel="stylesheet" />
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "inverse-surface": "#2d3133",
+                        "on-secondary-container": "#54647a",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-fixed": "#100069",
+                        "on-secondary": "#ffffff",
+                        "on-error": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "outline-variant": "#c7c4d8",
+                        "secondary": "#505f76",
+                        "primary": "#392cc1",
+                        "on-primary-container": "#dbd7ff",
+                        "error-container": "#ffdad6",
+                        "tertiary-fixed": "#ffdbcc",
+                        "on-background": "#191c1e",
+                        "error": "#ba1a1a",
+                        "surface-container-low": "#f2f4f6",
+                        "secondary-container": "#d0e1fb",
+                        "tertiary-container": "#a44100",
+                        "surface-variant": "#e0e3e5",
+                        "inverse-on-surface": "#eff1f3",
+                        "tertiary": "#7e3000",
+                        "on-surface": "#191c1e",
+                        "primary-container": "#534ad9",
+                        "inverse-primary": "#c3c0ff",
+                        "on-secondary-fixed": "#0b1c30",
+                        "surface-tint": "#5148d7",
+                        "surface-bright": "#f7f9fb",
+                        "surface-container-lowest": "#ffffff",
+                        "secondary-fixed-dim": "#b7c8e1",
+                        "on-secondary-fixed-variant": "#38485d",
+                        "tertiary-fixed-dim": "#ffb695",
+                        "surface-dim": "#d8dadc",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "on-primary-fixed-variant": "#372abf",
+                        "on-tertiary-fixed-variant": "#7b2f00",
+                        "on-tertiary-container": "#ffd2be",
+                        "on-tertiary-fixed": "#351000",
+                        "on-surface-variant": "#464555",
+                        "secondary-fixed": "#d3e4fe",
+                        "surface-container-high": "#e6e8ea",
+                        "surface": "#f7f9fb",
+                        "primary-fixed": "#e3dfff",
+                        "outline": "#777587",
+                        "surface-container-highest": "#e0e3e5",
+                        "on-primary": "#ffffff",
+                        "surface-container": "#eceef0",
+                        "background": "#f7f9fb"
+                    },
+                    fontFamily: {
+                        "headline": ["Manrope"],
+                        "body": ["Inter"],
+                        "label": ["Inter"]
+                    },
+                    borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+                },
+            },
+        }
+    </script>
+    <style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        .glass-effect {
+            backdrop-filter: blur(12px);
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .liquid-movement-300ms {
+            transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+
+<body class="bg-surface font-body text-on-surface antialiased">
+    <!-- Sidebar Navigation Shell -->
+    <aside class="h-screen w-64 fixed left-0 top-0 bg-slate-50 dark:bg-slate-950 flex flex-col p-4 space-y-2 z-40">
+        <div class="mb-8 px-2 flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center">
+                <span class="material-symbols-outlined text-white text-sm" data-icon="auto_awesome">auto_awesome</span>
+            </div>
+            <span class="font-headline font-extrabold text-indigo-600 text-lg tracking-tight">Curator Pro</span>
+        </div>
+        <nav class="flex-1 space-y-1">
+            <a class="flex items-center space-x-3 px-3 py-2.5 text-slate-500 hover:bg-slate-100 rounded-lg liquid-movement-300ms group"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="dashboard">dashboard</span>
+                <span class="font-label text-sm font-medium">Dashboard</span>
+            </a>
+            <a class="flex items-center space-x-3 px-3 py-2.5 text-slate-500 hover:bg-slate-100 rounded-lg liquid-movement-300ms group"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="insights">insights</span>
+                <span class="font-label text-sm font-medium">Analytics</span>
+            </a>
+            <a class="flex items-center space-x-3 px-3 py-2.5 text-slate-500 hover:bg-slate-100 rounded-lg liquid-movement-300ms group"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="forum">forum</span>
+                <span class="font-label text-sm font-medium">Conversations</span>
+            </a>
+            <a class="flex items-center space-x-3 px-3 py-2.5 text-slate-500 hover:bg-slate-100 rounded-lg liquid-movement-300ms group"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="model_training">model_training</span>
+                <span class="font-label text-sm font-medium">Training</span>
+            </a>
+            <a class="flex items-center space-x-3 px-3 py-2.5 bg-white text-indigo-600 shadow-sm rounded-lg liquid-movement-300ms group"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="settings">settings</span>
+                <span class="font-label text-sm font-medium">Settings</span>
+            </a>
+        </nav>
+        <div class="pt-4 mt-auto border-t border-slate-200/50 space-y-4 relative">
+            <!-- Active Dropdown Menu -->
+            <div
+                class="absolute bottom-full left-0 w-full mb-2 bg-white/90 backdrop-blur-xl border border-slate-200/50 shadow-xl rounded-xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                <div class="p-1.5 space-y-0.5">
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors group"
+                        href="#">
+                        <span class="material-symbols-outlined text-lg opacity-60 group-hover:opacity-100"
+                            data-icon="person">person</span>
+                        <span class="text-sm font-medium">View Profile</span>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors group"
+                        href="#">
+                        <span class="material-symbols-outlined text-lg opacity-60 group-hover:opacity-100"
+                            data-icon="settings">settings</span>
+                        <span class="text-sm font-medium">Account Settings</span>
+                    </a>
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors group"
+                        href="#">
+                        <span class="material-symbols-outlined text-lg opacity-60 group-hover:opacity-100"
+                            data-icon="credit_card">credit_card</span>
+                        <span class="text-sm font-medium">Plan &amp; Billing</span>
+                    </a>
+                    <div class="h-px bg-slate-100 my-1 mx-2"></div>
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-red-600 hover:bg-red-50 transition-colors group"
+                        href="#">
+                        <span class="material-symbols-outlined text-lg opacity-80" data-icon="logout">logout</span>
+                        <span class="text-sm font-medium">Sign Out</span>
+                    </a>
+                </div>
+            </div>
+            <!-- Profile Trigger Card -->
+            <button
+                class="w-full flex items-center gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm hover:bg-slate-50 transition-all text-left group">
+                <div class="relative">
+                    <img alt="AI Curator Admin" class="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                        src="https://lh3.googleusercontent.com/aida/ADBb0ujLS-SVzQdQQxk-54TnhIyfJEJE_b9hQiJatzbfzuueWckr-D4QgPQ5B6dUs2sc5juXT3xPCgTgFC86vTETJ5Puiv4G3l7KakE-O5FXJr-x_C5oxmsWxFOorBqCInHhrUWPf88-tec-fY2k7zGOehxEjevDoRPxU-U6VQI3DTfOI9NUkRtyDh2itEa0gLkoOG9bAZMw1_fL0s7BY8gwubPkM2UVtpSAZzoy0mV1_b_mseRO5FmIS7fYdAjLPlRDonMWSEpJSg" />
+                    <div
+                        class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full">
+                    </div>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-bold text-slate-900 truncate">AI Curator Admin</p>
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">ENTERPRISE PLAN
+                    </p>
+                </div>
+                <span class="material-symbols-outlined text-slate-400 group-hover:text-slate-600 transition-colors"
+                    data-icon="unfold_more">unfold_more</span>
+            </button>
+            <a class="flex items-center space-x-3 px-3 py-2 text-slate-500 hover:bg-slate-100 rounded-lg liquid-movement-300ms"
+                href="#">
+                <span class="material-symbols-outlined text-xl" data-icon="help">help</span>
+                <span class="font-label text-xs uppercase tracking-widest font-semibold">Help Center</span>
+            </a>
+        </div>
+    </aside>
+    <!-- Main Canvas -->
+    <main class="ml-64 min-h-screen">
+        <!-- Top App Bar Content (Internal Header) -->
+        <header class="sticky top-0 z-30 bg-surface/70 backdrop-blur-xl px-12 py-6 flex justify-between items-center">
+            <div>
+                <h1 class="font-headline text-2xl font-black text-on-surface tracking-tight">Platform Settings</h1>
+                <p class="text-on-surface-variant text-sm mt-1">Configure your AI curator's identity and system
+                    integrations.</p>
+            </div>
+            <button
+                class="bg-gradient-to-br from-primary to-primary-container text-white px-6 py-2.5 rounded-lg font-bold shadow-sm liquid-movement-300ms hover:-translate-y-0.5">
+                Save All Changes
+            </button>
+        </header>
+        <div class="px-12 py-8 max-w-6xl">
+            <!-- Settings Layout: Bento Grid Style -->
+            <div class="grid grid-cols-12 gap-8">
+                <!-- Sub-Navigation (Category Selector) -->
+                <div class="col-span-3">
+                    <div class="sticky top-32 space-y-2">
+                        <button
+                            class="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-surface-container-lowest shadow-sm text-primary font-bold liquid-movement-300ms">
+                            <span class="flex items-center gap-3"><span class="material-symbols-outlined"
+                                    data-icon="person_outline">person_outline</span> General</span>
+                            <span class="material-symbols-outlined text-xs"
+                                data-icon="chevron_right">chevron_right</span>
+                        </button>
+                        <button
+                            class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low liquid-movement-300ms">
+                            <span class="flex items-center gap-3"><span class="material-symbols-outlined"
+                                    data-icon="integration_instructions">integration_instructions</span>
+                                Integrations</span>
+                        </button>
+                        <button
+                            class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low liquid-movement-300ms">
+                            <span class="flex items-center gap-3"><span class="material-symbols-outlined"
+                                    data-icon="security">security</span> Security</span>
+                        </button>
+                        <button
+                            class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low liquid-movement-300ms">
+                            <span class="flex items-center gap-3"><span class="material-symbols-outlined"
+                                    data-icon="payments">payments</span> Billing</span>
+                        </button>
+                    </div>
+                </div>
+                <!-- Main Settings Content -->
+                <div class="col-span-9 space-y-12 pb-24">
+                    <!-- General Section -->
+                    <section class="space-y-6" id="general">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-1 rounded-full bg-primary/20"></div>
+                            <h2 class="font-headline text-xl font-bold text-on-surface">General Configuration</h2>
+                        </div>
+                        <div class="bg-surface-container-low rounded-xl p-8 space-y-8">
+                            <!-- Avatar Upload -->
+                            <div class="flex items-center gap-8">
+                                <div class="relative group">
+                                    <img class="w-24 h-24 rounded-full object-cover ring-4 ring-white shadow-lg"
+                                        data-alt="Modern abstract AI mascot icon with vibrant purple and cyan light patterns on a dark background"
+                                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuBPI-znjjSHM-6P0MyGOjLIz7kAcX35Utq_lb0jrSyr3o-BeTx8GE4AYKJrGvlI8UYBYPI8ykvAzZ4vgM8VwMec6zmNKrN7ppSUkLqWXHuN_paNYhyaKAEjOC7TtDtZK7lTGG4gtWE4ibPAAP-FiSlxeJGuqTNvVGfLAEXoASE3tjERmdX9-QfABdUxVeR_h44dx36DUZernZFYJ9opKsWobGSOhRyD5qM06COIOLUlWDKUbk1V5ALDCLoMaLrw-gHR6sA62JEQ" />
+                                    <button
+                                        class="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 liquid-movement-300ms">
+                                        <span class="material-symbols-outlined text-white"
+                                            data-icon="photo_camera">photo_camera</span>
+                                    </button>
+                                </div>
+                                <div>
+                                    <h4 class="font-headline font-bold text-on-surface">Bot Identity</h4>
+                                    <p class="text-on-surface-variant text-sm mb-4">This avatar is visible to your
+                                        customers during chat sessions.</p>
+                                    <button class="text-primary font-bold text-sm hover:underline">Replace
+                                        Avatar</button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-6">
+                                <div class="space-y-2">
+                                    <label
+                                        class="font-label text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Bot
+                                        Name</label>
+                                    <input
+                                        class="w-full bg-surface-container-highest border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary/30 liquid-movement-300ms text-on-surface"
+                                        type="text" value="Editorial Assistant v2" />
+                                </div>
+                                <div class="space-y-2">
+                                    <label
+                                        class="font-label text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Default
+                                        Language</label>
+                                    <select
+                                        class="w-full bg-surface-container-highest border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary/30 liquid-movement-300ms text-on-surface">
+                                        <option>English (US)</option>
+                                        <option>Spanish (ES)</option>
+                                        <option>French (FR)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                    <!-- Integrations Section -->
+                    <section class="space-y-6" id="integrations">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-1 rounded-full bg-primary/20"></div>
+                            <h2 class="font-headline text-xl font-bold text-on-surface">Integrations &amp; API</h2>
+                        </div>
+                        <div class="bg-surface-container-low rounded-xl p-8 space-y-6">
+                            <div class="bg-surface-container-lowest rounded-xl p-6 flex items-center justify-between">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center">
+                                        <span class="material-symbols-outlined text-slate-600"
+                                            data-icon="key">key</span>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-headline font-bold text-on-surface">API Access Key</h4>
+                                        <p class="text-on-surface-variant text-xs font-mono">
+                                            ed_live_••••••••••••••••34a1</p>
+                                    </div>
+                                </div>
+                                <button
+                                    class="px-4 py-2 text-primary font-bold text-sm border border-outline-variant rounded-lg hover:bg-surface-container-high liquid-movement-300ms">Regenerate</button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <!-- Slack Toggle -->
+                                <div
+                                    class="bg-surface-container-lowest p-6 rounded-xl flex items-center justify-between">
+                                    <div class="flex items-center gap-4">
+                                        <div class="w-10 h-10 bg-indigo-50 rounded-lg flex items-center justify-center">
+                                            <span class="material-symbols-outlined text-indigo-600"
+                                                data-icon="hub">hub</span>
+                                        </div>
+                                        <span class="font-headline font-bold">Slack</span>
+                                    </div>
+                                    <button class="w-12 h-6 bg-primary rounded-full relative flex items-center px-1">
+                                        <div class="w-4 h-4 bg-white rounded-full translate-x-6"></div>
+                                    </button>
+                                </div>
+                                <!-- Discord Toggle -->
+                                <div
+                                    class="bg-surface-container-lowest p-6 rounded-xl flex items-center justify-between">
+                                    <div class="flex items-center gap-4">
+                                        <div class="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center">
+                                            <span class="material-symbols-outlined text-slate-500"
+                                                data-icon="chat">chat</span>
+                                        </div>
+                                        <span class="font-headline font-bold">Discord</span>
+                                    </div>
+                                    <button
+                                        class="w-12 h-6 bg-surface-container-highest rounded-full relative flex items-center px-1">
+                                        <div class="w-4 h-4 bg-white rounded-full"></div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                    <!-- Security Section -->
+                    <section class="space-y-6" id="security">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-1 rounded-full bg-primary/20"></div>
+                            <h2 class="font-headline text-xl font-bold text-on-surface">Security &amp; Privacy</h2>
+                        </div>
+                        <div class="bg-surface-container-low rounded-xl p-8 space-y-6">
+                            <div class="flex items-center justify-between p-4 bg-surface-container-lowest rounded-xl">
+                                <div class="flex items-center gap-4">
+                                    <span class="material-symbols-outlined text-on-secondary-container"
+                                        data-icon="lock">lock</span>
+                                    <div>
+                                        <h4 class="font-headline font-bold text-on-surface">Two-Factor Authentication
+                                        </h4>
+                                        <p class="text-on-surface-variant text-xs">Recommended for all team members.</p>
+                                    </div>
+                                </div>
+                                <span
+                                    class="text-emerald-600 font-bold text-xs uppercase tracking-widest px-3 py-1 bg-emerald-50 rounded-full">Enabled</span>
+                            </div>
+                            <div class="space-y-4">
+                                <div class="space-y-2">
+                                    <label
+                                        class="font-label text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Current
+                                        Password</label>
+                                    <input
+                                        class="w-full bg-surface-container-highest border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary/30 text-on-surface"
+                                        placeholder="••••••••" type="password" />
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="space-y-2">
+                                        <label
+                                            class="font-label text-xs font-semibold text-on-surface-variant uppercase tracking-wider">New
+                                            Password</label>
+                                        <input
+                                            class="w-full bg-surface-container-highest border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary/30 text-on-surface"
+                                            type="password" />
+                                    </div>
+                                    <div class="space-y-2">
+                                        <label
+                                            class="font-label text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Confirm
+                                            New Password</label>
+                                        <input
+                                            class="w-full bg-surface-container-highest border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-primary/30 text-on-surface"
+                                            type="password" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                    <!-- Billing Section -->
+                    <section class="space-y-6" id="billing">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-1 rounded-full bg-primary/20"></div>
+                            <h2 class="font-headline text-xl font-bold text-on-surface">Billing &amp; Usage</h2>
+                        </div>
+                        <div class="grid grid-cols-2 gap-6">
+                            <!-- Current Plan -->
+                            <div
+                                class="bg-gradient-to-br from-indigo-600 to-primary-container p-8 rounded-2xl text-white shadow-lg relative overflow-hidden">
+                                <div class="relative z-10">
+                                    <span class="text-indigo-100 text-xs uppercase tracking-widest font-bold">Current
+                                        Plan</span>
+                                    <h3 class="text-3xl font-black mt-2 mb-8">Enterprise</h3>
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-sm">Usage (Messages)</span>
+                                        <span class="text-sm font-bold">85%</span>
+                                    </div>
+                                    <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+                                        <div class="w-[85%] h-full bg-white"></div>
+                                    </div>
+                                    <button
+                                        class="mt-8 bg-white/10 backdrop-blur-md border border-white/20 w-full py-3 rounded-xl font-bold hover:bg-white/20 liquid-movement-300ms">Upgrade
+                                        Limits</button>
+                                </div>
+                                <span
+                                    class="material-symbols-outlined absolute -bottom-8 -right-8 text-[160px] opacity-10"
+                                    data-icon="verified">verified</span>
+                            </div>
+                            <!-- Payment Method -->
+                            <div class="bg-surface-container-low p-8 rounded-2xl border border-outline-variant/10">
+                                <h4 class="font-headline font-bold mb-6">Payment Method</h4>
+                                <div class="flex items-center gap-4 mb-8 bg-surface-container-lowest p-4 rounded-xl">
+                                    <div class="w-12 h-8 bg-slate-900 rounded flex items-center justify-center">
+                                        <span class="text-white text-[10px] font-bold">VISA</span>
+                                    </div>
+                                    <div>
+                                        <p class="font-bold text-sm">•••• •••• •••• 4242</p>
+                                        <p class="text-on-surface-variant text-xs">Expires 12/26</p>
+                                    </div>
+                                </div>
+                                <div class="space-y-3">
+                                    <button
+                                        class="w-full py-3 text-sm font-bold text-primary bg-white rounded-xl shadow-sm hover:shadow-md liquid-movement-300ms">Change
+                                        Method</button>
+                                    <button
+                                        class="w-full py-3 text-sm font-bold text-on-surface-variant hover:text-on-surface">View
+                                        Invoices</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+    <!-- Footer Content -->
+    <footer class="ml-64 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-8 px-12 py-12 max-w-7xl mx-auto">
+            <div class="col-span-1 md:col-span-2">
+                <div class="text-lg font-bold text-slate-900 dark:text-white mb-4">Editorial AI</div>
+                <p class="text-slate-500 text-sm max-w-xs mb-6">Empowering enterprises with premium AI-driven
+                    conversational intelligence.</p>
+                <div class="text-slate-500 font-label text-[10px] uppercase tracking-widest">© 2024 Editorial
+                    Intelligence. All rights reserved.</div>
+            </div>
+            <div>
+                <h5 class="font-label text-xs uppercase tracking-widest text-slate-900 dark:text-white font-bold mb-4">
+                    Resources</h5>
+                <ul class="space-y-2">
+                    <li><a class="text-slate-500 hover:text-indigo-400 text-xs uppercase tracking-widest liquid-movement-300ms"
+                            href="#">API Documentation</a></li>
+                    <li><a class="text-slate-500 hover:text-indigo-400 text-xs uppercase tracking-widest liquid-movement-300ms"
+                            href="#">Security Whitepaper</a></li>
+                </ul>
+            </div>
+            <div>
+                <h5 class="font-label text-xs uppercase tracking-widest text-slate-900 dark:text-white font-bold mb-4">
+                    Legal</h5>
+                <ul class="space-y-2">
+                    <li><a class="text-slate-500 hover:text-indigo-400 text-xs uppercase tracking-widest liquid-movement-300ms"
+                            href="#">Privacy Policy</a></li>
+                    <li><a class="text-slate-500 hover:text-indigo-400 text-xs uppercase tracking-widest liquid-movement-300ms"
+                            href="#">Terms of Service</a></li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+</body>
+
+</html>

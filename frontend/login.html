@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Login | Editorial AI</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "on-primary-fixed-variant": "#372abf",
+                        "on-tertiary-fixed": "#351000",
+                        "on-surface-variant": "#464555",
+                        "tertiary-fixed": "#ffdbcc",
+                        "outline-variant": "#c7c4d8",
+                        "surface-bright": "#f7f9fb",
+                        "on-primary-fixed": "#100069",
+                        "outline": "#777587",
+                        "primary": "#392cc1",
+                        "surface-container-lowest": "#ffffff",
+                        "surface-dim": "#d8dadc",
+                        "surface-container-low": "#f2f4f6",
+                        "on-background": "#191c1e",
+                        "surface-container-highest": "#e0e3e5",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "on-tertiary-container": "#ffd2be",
+                        "surface-container": "#eceef0",
+                        "tertiary-fixed-dim": "#ffb695",
+                        "surface": "#f7f9fb",
+                        "surface-tint": "#5148d7",
+                        "on-error-container": "#93000a",
+                        "secondary-container": "#d0e1fb",
+                        "inverse-primary": "#c3c0ff",
+                        "surface-variant": "#e0e3e5",
+                        "secondary-fixed-dim": "#b7c8e1",
+                        "on-primary-container": "#dbd7ff",
+                        "on-primary": "#ffffff",
+                        "surface-container-high": "#e6e8ea",
+                        "on-tertiary-fixed-variant": "#7b2f00",
+                        "on-tertiary": "#ffffff",
+                        "on-surface": "#191c1e",
+                        "error": "#ba1a1a",
+                        "on-error": "#ffffff",
+                        "inverse-surface": "#2d3133",
+                        "on-secondary-container": "#54647a",
+                        "on-secondary-fixed": "#0b1c30",
+                        "background": "#f7f9fb",
+                        "on-secondary": "#ffffff",
+                        "secondary": "#505f76",
+                        "primary-fixed": "#e3dfff",
+                        "inverse-on-surface": "#eff1f3",
+                        "primary-container": "#534ad9",
+                        "error-container": "#ffdad6",
+                        "tertiary": "#7e3000",
+                        "tertiary-container": "#a44100",
+                        "on-secondary-fixed-variant": "#38485d",
+                        "secondary-fixed": "#d3e4fe"
+                    },
+                    fontFamily: {
+                        "headline": ["Manrope"],
+                        "body": ["Inter"],
+                        "label": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            display: inline-block;
+            line-height: 1;
+            text-transform: none;
+            letter-spacing: normal;
+            word-wrap: normal;
+            white-space: nowrap;
+            direction: ltr;
+        }
+        .liquid-movement-300ms { transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1); }
+        .glass-panel {
+            background: rgba(247, 249, 251, 0.7);
+            backdrop-filter: blur(12px);
+        }
+    </style>
+</head>
+<body class="bg-surface font-body text-on-surface antialiased">
+<!-- Auth Shell suppressed as per instructions for Transactional/Focused screens -->
+<main class="min-h-screen flex flex-col md:flex-row">
+<!-- Left Side: Brand Identity & Messaging -->
+<section class="hidden md:flex md:w-1/2 lg:w-3/5 bg-primary relative overflow-hidden items-center justify-center p-12 lg:p-24">
+<!-- Background Decoration -->
+<div class="absolute inset-0 opacity-20">
+<div class="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] rounded-full bg-primary-fixed blur-[120px]"></div>
+<div class="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-secondary-container blur-[100px]"></div>
+</div>
+<div class="relative z-10 max-w-xl">
+<!-- Brand Anchor from JSON -->
+<div class="mb-12">
+<span class="text-3xl font-black text-white tracking-tighter font-headline">Editorial AI</span>
+</div>
+<h1 class="text-5xl lg:text-7xl font-extrabold text-white font-headline leading-[1.1] mb-8 tracking-tight">
+                    The Future of <span class="text-primary-fixed">Digital Curation</span>.
+                </h1>
+<p class="text-xl text-primary-fixed/80 font-medium mb-12 leading-relaxed">
+                    Experience a concierge-level AI service designed for enterprise excellence. Sophisticated, authoritative, and intentionally crafted.
+                </p>
+<!-- Response Glass Component -->
+<div class="glass-panel p-8 rounded-xl shadow-2xl border border-white/10 relative overflow-hidden">
+<div class="absolute top-0 left-0 w-32 h-32 bg-primary-fixed opacity-20 blur-3xl"></div>
+<div class="flex items-start gap-4 mb-6">
+<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-xl" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div>
+<div class="text-xs font-bold text-primary tracking-widest uppercase mb-1">AI Intelligence</div>
+<div class="text-sm font-semibold text-on-surface">Curating your enterprise knowledge...</div>
+</div>
+</div>
+<div class="space-y-3">
+<div class="h-2 w-full bg-on-surface/5 rounded-full"></div>
+<div class="h-2 w-[90%] bg-on-surface/5 rounded-full"></div>
+<div class="h-2 w-[75%] bg-on-surface/5 rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Absolute Decorative Image -->
+<div class="absolute bottom-0 right-0 w-full h-1/2 translate-y-1/4">
+<img alt="" class="w-full h-full object-cover opacity-10 mix-blend-overlay" data-alt="Abstract 3D digital network structures and data flowing in a dark indigo space with glowing nodes and futuristic aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuANkko1vU-ZP9vLDVJfKSyZ4RldysNUhqdzBuOl278TW4D8iS4HE48ym17-X-RRn1-KsyqpXOKK1ZmBWVI65vlk8fLMTYh032HoN7D7QSvW14JzaPkMbo_Bak-lsQ0gVum6UIZJO5DP5-iBRNeZB2fFHzULJN4PTphTIqPhwJ8cfNPuIFJN5PMWy0QfT3pyP5MBSKXqwE9Mt9r9U8OOJwrD9fIZnEDzgry3k1B5kXwdONFouD5ROCaBXkXqDkBGEy5ZgYOP0QME"/>
+</div>
+</section>
+<!-- Right Side: Login Form -->
+<section class="flex-1 flex flex-col justify-center px-6 py-12 lg:px-24 bg-surface-container-lowest">
+<div class="max-w-md w-full mx-auto">
+<!-- Mobile Branding -->
+<div class="md:hidden mb-12 flex justify-center">
+<span class="text-2xl font-black text-primary tracking-tighter font-headline">Editorial AI</span>
+</div>
+<div class="mb-10">
+<h2 class="text-3xl font-extrabold text-on-surface font-headline tracking-tight mb-2">Welcome Back</h2>
+<p class="text-on-surface-variant font-medium">Please enter your details to access your dashboard.</p>
+</div>
+<form class="space-y-6">
+<!-- Email Field -->
+<div class="space-y-2">
+<label class="block text-sm font-semibold text-on-surface-variant px-1 font-label" for="email">Email Address</label>
+<div class="relative group">
+<input class="w-full px-5 py-4 bg-surface-container-highest border-none rounded-xl text-on-surface placeholder:text-on-surface-variant/50 focus:ring-2 focus:ring-primary/30 liquid-movement-300ms outline-none" id="email" name="email" placeholder="name@company.com" required="" type="email"/>
+</div>
+</div>
+<!-- Password Field -->
+<div class="space-y-2">
+<div class="flex justify-between items-center px-1">
+<label class="block text-sm font-semibold text-on-surface-variant font-label" for="password">Password</label>
+<a class="text-sm font-bold text-primary hover:text-primary-container liquid-movement-300ms" href="#">Forgot Password?</a>
+</div>
+<div class="relative group">
+<input class="w-full px-5 py-4 bg-surface-container-highest border-none rounded-xl text-on-surface placeholder:text-on-surface-variant/50 focus:ring-2 focus:ring-primary/30 liquid-movement-300ms outline-none" id="password" name="password" placeholder="••••••••" required="" type="password"/>
+<button class="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant/50 hover:text-primary transition-colors" type="button">
+<span class="material-symbols-outlined" data-icon="visibility">visibility</span>
+</button>
+</div>
+</div>
+<!-- Options -->
+<div class="flex items-center px-1">
+<div class="flex items-center">
+<input class="h-5 w-5 rounded border-outline-variant text-primary focus:ring-primary/20 bg-surface-container-highest cursor-pointer" id="remember-me" name="remember-me" type="checkbox"/>
+<label class="ml-3 block text-sm font-medium text-on-surface-variant cursor-pointer" for="remember-me">Remember me for 30 days</label>
+</div>
+</div>
+<!-- Login Button -->
+<button class="w-full py-4 px-6 bg-gradient-to-r from-primary to-primary-container text-white font-bold rounded-xl shadow-lg shadow-primary/20 hover:shadow-xl hover:-translate-y-0.5 liquid-movement-300ms active:scale-95 flex items-center justify-center gap-2" type="submit">
+                        Sign In
+                        <span class="material-symbols-outlined text-lg" data-icon="login">login</span>
+</button>
+<!-- Social Login Alternative -->
+<div class="relative py-4">
+<div class="absolute inset-0 flex items-center"><div class="w-full border-t border-surface-container-highest"></div></div>
+<div class="relative flex justify-center text-xs uppercase tracking-widest font-bold"><span class="bg-surface-container-lowest px-4 text-on-surface-variant/40">Or continue with</span></div>
+</div>
+<div class="grid grid-cols-2 gap-4">
+<button class="flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-outline-variant hover:bg-surface-container-low liquid-movement-300ms font-semibold text-on-surface" type="button">
+<img alt="" class="w-5 h-5" data-alt="Google colorful logo icon on transparent background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAqN8onGfSsXKPICQ9yFZYpxanxW2Zj4wnQ38-8bwRKnZDRiT_c7R--nuR9B7qf-9-M8vjasCzRiZO9SpmK9GKTLGVolAEWlv7WX0w3hTqEjlBiK-MqpqZE-DlMYfNmu19lnVVjry9uoD47AbyBP30eXLObwWcZ72_lSjyHQYCO4W6WoZnxY5jsv4xDK8ORfVkutU8uCJ70mxp8T4T-V-4WW9qdU-ShgTx7MprTXf3ACKevfh1aQgVc8z6pD2R-CMn7c32lkyQt"/>
+                            Google
+                        </button>
+<button class="flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-outline-variant hover:bg-surface-container-low liquid-movement-300ms font-semibold text-on-surface" type="button">
+<span class="material-symbols-outlined" data-icon="fingerprint">fingerprint</span>
+                            SSO
+                        </button>
+</div>
+</form>
+<p class="mt-10 text-center text-on-surface-variant font-medium">
+                    Don't have an account? 
+                    <a class="text-primary font-bold hover:text-primary-container liquid-movement-300ms" href="#">Create Account</a>
+</p>
+</div>
+<!-- Footer Meta Links -->
+<footer class="mt-20 flex justify-center gap-6 text-[10px] uppercase tracking-[0.2em] font-bold text-on-surface-variant/40">
+<a class="hover:text-primary liquid-movement-300ms" href="#">Privacy Policy</a>
+<a class="hover:text-primary liquid-movement-300ms" href="#">Terms of Service</a>
+<a class="hover:text-primary liquid-movement-300ms" href="#">Contact Support</a>
+</footer>
+</section>
+</main>
+</body></html>
