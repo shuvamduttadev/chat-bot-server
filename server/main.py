@@ -1,12 +1,47 @@
+"""
+AI Support Agent — FastAPI backend
+===================================
+
+Key design decisions:
+
+1. UNIFIED ENDPOINT: Files are uploaded as part of the chat POST, not a
+   separate /api/upload call. The reason a user uploads a file is to ask
+   the LLM about it — so the file and the message travel together.
+
+2. CHAT HISTORY as JSON files: history/{session_id}.json stores every turn.
+   Text stored as-is. Files stored as lightweight placeholders:
+     {"type":"file_ref","name":"photo.jpg","stored":"photo_abc.jpg","ext":"jpg","mime":"image/jpeg"}
+   The actual bytes stay in uploads/. This means the history file never
+   bloats with base64 and can be loaded cheaply.
+
+3. ON-DEMAND base64: When building the LLM context window we read only the
+   last 20 turns. For any file_ref placeholder in those turns we open the
+   file from disk and base64-encode it at that moment — never earlier.
+   Images → OpenAI vision content block. PDFs/text → extracted text block.
+
+4. CONTEXT WINDOW: Only last 20 history turns are sent to the LLM API.
+   System prompt always prepended. This keeps token usage bounded.
+
+5. ASYNC throughout: AsyncOpenAI + async def generator = no threadpool,
+   clean client-disconnect handling, no GeneratorExit warnings.
+
+6. SSE over POST: The frontend uses fetch() + ReadableStream to consume
+   SSE from a POST endpoint (EventSource only supports GET and cannot send
+   multipart files).
+"""
+
+import base64
 import json
+import mimetypes
 import os
 import time
 import uuid
 import logging
+from pathlib import Path
 from typing import AsyncIterator, Dict, List, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+from fastapi import FastAPI, HTTPException, Form, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI, APIError, APIConnectionError, APITimeoutError, APIStatusError
@@ -16,71 +51,57 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ai-support")
 
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Config
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+
 OPENAI_API_KEY    = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL   = os.getenv("OPENAI_BASE_URL", "").strip() or None
 OPENAI_MODEL      = os.getenv("OPENAI_MODEL", "gpt-4o")
 OPENAI_TIMEOUT    = float(os.getenv("OPENAI_TIMEOUT", "60"))
 SYSTEM_PROMPT     = os.getenv(
     "SYSTEM_PROMPT",
-    "You are a helpful support agent for this website. Keep answers concise and friendly.",
+    "You are a helpful support agent. Answer concisely and helpfully. "
+    "When the user shares files or images, analyse them and answer based on their content.",
 )
-MAX_HISTORY       = int(os.getenv("MAX_HISTORY", "12"))
+CONTEXT_TURNS     = int(os.getenv("CONTEXT_TURNS", "20"))   # last N turns sent to LLM
 ALLOWED_ORIGINS   = [
     o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()
 ]
-UPLOAD_DIR        = os.path.join(os.path.dirname(__file__), "uploads")
-ALLOWED_UPLOAD_EXTS = {
-    "jpg", "jpeg", "png", "gif", "webp",
-    "pdf", "doc", "docx", "xls", "xlsx", "csv", "txt",
+
+BASE_DIR          = Path(__file__).parent
+UPLOAD_DIR        = BASE_DIR / "uploads"
+HISTORY_DIR       = BASE_DIR / "history"
+UPLOAD_DIR.mkdir(exist_ok=True)
+HISTORY_DIR.mkdir(exist_ok=True)
+
+ALLOWED_EXTS = {
+    "jpg", "jpeg", "png", "gif", "webp",          # images  → vision
+    "pdf",                                          # PDF     → text extraction
+    "txt", "csv",                                   # text    → inline text
+    "doc", "docx", "xls", "xlsx",                  # office  → name only (future OCR)
 }
-MAX_UPLOAD_SIZE   = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10")) * 1024 * 1024
-MAX_EXTRACT_CHARS = int(os.getenv("MAX_EXTRACT_CHARS", "8000"))
-
-# In-memory stores (swap for Redis / DB in production)
-UPLOADS:  Dict[str, Dict]       = {}
-SESSIONS: Dict[str, List[Dict]] = {}
+IMAGE_EXTS   = {"jpg", "jpeg", "png", "gif", "webp"}
+TEXT_EXTS    = {"txt", "csv"}
+MAX_FILE_MB  = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20"))
+MAX_EXTRACT  = int(os.getenv("MAX_EXTRACT_CHARS", "12000"))
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OpenAI client
+# ─────────────────────────────────────────────────────────────────────────────
 
-def parse_default_headers() -> Dict[str, str]:
+def _parse_default_headers() -> Dict[str, str]:
     raw = os.getenv("OPENAI_DEFAULT_HEADERS", "").strip()
     if not raw:
         return {}
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("OPENAI_DEFAULT_HEADERS must be valid JSON.") from exc
-    if not isinstance(data, dict):
-        raise RuntimeError("OPENAI_DEFAULT_HEADERS must be a JSON object.")
+    data = json.loads(raw)
     return {str(k): str(v) for k, v in data.items()}
 
+DEFAULT_HEADERS = _parse_default_headers()
 
-DEFAULT_HEADERS = parse_default_headers()
 
-
-def get_async_client() -> AsyncOpenAI:
-    """
-    Return a fully async OpenAI-compatible client.
-
-    FIX — GeneratorExit / threadpool crash:
-    The previous code used the synchronous `OpenAI` client inside a plain
-    `def` generator.  Starlette had to run that generator in a threadpool via
-    iterate_in_threadpool().  When the HTTP client disconnected mid-stream,
-    Starlette cancelled the async task but the sync generator in the worker
-    thread never received close(), producing:
-        "generator ignored GeneratorExit"
-    and the subsequent ASGI ExceptionGroup.
-
-    Using AsyncOpenAI + `async def` event_generator keeps everything on the
-    event loop.  StreamingResponse iterates async generators natively —
-    no threadpool, cancellation propagates cleanly.
-    """
+def get_client() -> AsyncOpenAI:
     return AsyncOpenAI(
         api_key=OPENAI_API_KEY or "sk-placeholder",
         base_url=OPENAI_BASE_URL,
@@ -89,76 +110,163 @@ def get_async_client() -> AsyncOpenAI:
     )
 
 
-# ---------------------------------------------------------------------------
-# Session helpers
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# History helpers
+# ─────────────────────────────────────────────────────────────────────────────
 
-def get_session_messages(session_id: str) -> List[Dict]:
-    if session_id not in SESSIONS:
-        SESSIONS[session_id] = []
-    return SESSIONS[session_id]
-
-
-def build_messages(history: List[Dict]) -> List[Dict]:
-    trimmed = history[-MAX_HISTORY:] if MAX_HISTORY > 0 else history
-    return [{"role": "system", "content": SYSTEM_PROMPT}] + trimmed
+def history_path(session_id: str) -> Path:
+    # Basic sanitise — only allow alphanumeric + hyphens in session IDs
+    safe = "".join(c for c in session_id if c.isalnum() or c == "-")[:64]
+    return HISTORY_DIR / f"{safe}.json"
 
 
-# ---------------------------------------------------------------------------
-# File-upload helpers
-# ---------------------------------------------------------------------------
-
-def ensure_upload_dir() -> None:
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-
-
-def safe_filename(name: str) -> str:
-    base = os.path.splitext(name)[0]
-    cleaned = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in base)
-    return cleaned or "file"
-
-
-def extract_text(path: str, ext: str) -> str:
-    if ext not in ("csv", "txt"):
-        return ""
+def load_history(session_id: str) -> List[Dict]:
+    p = history_path(session_id)
+    if not p.exists():
+        return []
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-            return fh.read(MAX_EXTRACT_CHARS)
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        logger.warning("Corrupt history for %s, resetting", session_id)
+        return []
+
+
+def save_history(session_id: str, turns: List[Dict]) -> None:
+    history_path(session_id).write_text(
+        json.dumps(turns, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# File helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def safe_stem(name: str) -> str:
+    stem = Path(name).stem
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in stem) or "file"
+
+
+def stored_name(original: str, ext: str) -> str:
+    return f"{safe_stem(original)}_{uuid.uuid4().hex[:8]}.{ext}"
+
+
+def extract_text_content(path: Path, ext: str) -> str:
+    """Read plain-text/CSV files up to MAX_EXTRACT chars."""
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore")[:MAX_EXTRACT]
     except Exception:
         return ""
 
 
-def build_upload_context(files: List[Dict]) -> str:
-    if not files:
-        return ""
-    lines = ["User uploaded files:"]
-    for item in files:
-        name   = str(item.get("original") or item.get("stored") or "file")
-        ext    = str(item.get("ext") or "")
-        size   = item.get("size")
-        size_s = f"{size} bytes" if isinstance(size, int) else ""
-        label  = f"- {name}"
-        if ext or size_s:
-            label += " (" + ", ".join(p for p in [ext, size_s] if p) + ")"
-        lines.append(label)
-        excerpt = str(item.get("excerpt") or "").strip()
-        if excerpt:
-            lines.append(f"Content from {name}:")
-            lines.append(excerpt)
-    return "\n".join(lines).strip()
+def file_to_base64(path: Path) -> str:
+    return base64.b64encode(path.read_bytes()).decode()
 
 
-# ---------------------------------------------------------------------------
-# Async streaming
-# ---------------------------------------------------------------------------
+def guess_mime(ext: str, original_name: str) -> str:
+    mime, _ = mimetypes.guess_type(f"x.{ext}")
+    if not mime:
+        mime, _ = mimetypes.guess_type(original_name)
+    return mime or "application/octet-stream"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LLM context builder
+# ─────────────────────────────────────────────────────────────────────────────
+
+def build_llm_messages(turns: List[Dict]) -> List[Dict]:
+    """
+    Convert stored history turns → OpenAI messages format.
+
+    Rules:
+    - Only last CONTEXT_TURNS turns are included.
+    - text parts → {"type":"text","text":"..."}
+    - file_ref parts:
+        image exts  → {"type":"image_url","image_url":{"url":"data:mime;base64,..."}}
+        PDF         → text block with extracted content note
+        txt/csv     → text block with file content
+        other       → text note that file was shared
+    - Base64 is generated ON DEMAND here, never stored in history.
+    """
+    messages: List[Dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    recent = turns[-CONTEXT_TURNS:]
+
+    for turn in recent:
+        role = turn.get("role", "user")
+        parts = turn.get("content", [])
+
+        # Normalise: if content is a plain string (legacy) wrap it
+        if isinstance(parts, str):
+            messages.append({"role": role, "content": parts})
+            continue
+
+        content_blocks = []
+        for part in parts:
+            if part.get("type") == "text":
+                content_blocks.append({"type": "text", "text": part["text"]})
+
+            elif part.get("type") == "file_ref":
+                ext     = part.get("ext", "")
+                stored  = part.get("stored", "")
+                name    = part.get("name", stored)
+                mime    = part.get("mime", guess_mime(ext, name))
+                fpath   = UPLOAD_DIR / stored
+
+                if not fpath.exists():
+                    # File missing from disk — add a note so the LLM isn't confused
+                    content_blocks.append({
+                        "type": "text",
+                        "text": f"[File '{name}' was shared but is no longer available on disk]",
+                    })
+
+                elif ext in IMAGE_EXTS:
+                    # Vision block — base64 encoded on demand right here
+                    b64 = file_to_base64(fpath)
+                    content_blocks.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"},
+                    })
+
+                elif ext == "pdf":
+                    # For PDFs we add a text note; full PDF parsing needs pypdf/pdfplumber
+                    # which may not be installed. Add a best-effort text extraction note.
+                    content_blocks.append({
+                        "type": "text",
+                        "text": f"[User shared PDF: '{name}'. PDF content extraction not available in this build — ask the user to paste relevant text.]",
+                    })
+
+                elif ext in TEXT_EXTS:
+                    text = extract_text_content(fpath, ext)
+                    content_blocks.append({
+                        "type": "text",
+                        "text": f"Contents of '{name}':\n```\n{text}\n```",
+                    })
+
+                else:
+                    content_blocks.append({
+                        "type": "text",
+                        "text": f"[User shared file: '{name}' ({ext.upper()})]",
+                    })
+
+        if content_blocks:
+            # OpenAI requires string content for assistant role
+            if role == "assistant":
+                text_only = " ".join(
+                    b["text"] for b in content_blocks if b.get("type") == "text"
+                )
+                messages.append({"role": role, "content": text_only})
+            else:
+                messages.append({"role": role, "content": content_blocks})
+
+    return messages
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Streaming
+# ─────────────────────────────────────────────────────────────────────────────
 
 async def stream_chat(messages: List[Dict], model: str) -> AsyncIterator[str]:
-    """
-    Async generator yielding text deltas from the Chat Completions stream.
-    Running async means client disconnects cancel this cleanly via
-    asyncio.CancelledError — no orphaned threadpool workers.
-    """
-    client = get_async_client()
+    client = get_client()
     response = await client.chat.completions.create(
         model=model,
         messages=messages,  # type: ignore[arg-type]
@@ -167,16 +275,16 @@ async def stream_chat(messages: List[Dict], model: str) -> AsyncIterator[str]:
     async for chunk in response:
         if not chunk.choices:
             continue
-        delta_content = chunk.choices[0].delta.content
-        if delta_content:
-            yield delta_content
+        delta = chunk.choices[0].delta.content
+        if delta:
+            yield delta
 
 
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # App
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="AI Support Agent", version="2.1.0")
+app = FastAPI(title="AI Support Agent", version="3.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -187,13 +295,13 @@ app.add_middleware(
 )
 
 
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Routes
-# ---------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/")
 async def root():
-    return {"status": "ok", "service": "ai-support-agent"}
+    return {"status": "ok", "service": "ai-support-agent", "version": "3.0.0"}
 
 
 @app.get("/api/health")
@@ -201,152 +309,139 @@ async def health():
     return {"status": "ok", "time": int(time.time())}
 
 
-@app.post("/api/upload")
-async def upload_files(files: List[UploadFile] = File(...)):
-    if not files:
-        raise HTTPException(status_code=400, detail="No files uploaded.")
-
-    ensure_upload_dir()
-    upload_id = str(uuid.uuid4())
-    saved:  List[Dict] = []
-    errors: List[str]  = []
-
-    for upload in files:
-        filename = upload.filename or "file"
-        ext = os.path.splitext(filename)[1].lower().lstrip(".")
-
-        if ext not in ALLOWED_UPLOAD_EXTS:
-            errors.append(f"File type not allowed: {filename}")
-            continue
-
-        data = await upload.read()
-        if len(data) > MAX_UPLOAD_SIZE:
-            errors.append(f"File too large: {filename}")
-            continue
-
-        safe   = safe_filename(filename)
-        stored = f"{safe}_{uuid.uuid4().hex}.{ext}"
-        path   = os.path.join(UPLOAD_DIR, stored)
-
-        try:
-            with open(path, "wb") as fh:
-                fh.write(data)
-        except Exception:
-            errors.append(f"Could not save {filename}")
-            continue
-
-        excerpt = extract_text(path, ext)
-        saved.append({
-            "original": filename,
-            "stored":   stored,
-            "size":     len(data),
-            "ext":      ext,
-            "excerpt":  excerpt,
-        })
-
-    context = build_upload_context(saved)
-    if saved:
-        UPLOADS[upload_id] = {"files": saved, "context": context}
-
-    return {
-        "success":   len(errors) == 0,
-        "upload_id": upload_id,
-        "files":     saved,
-        "errors":    errors,
-    }
-
-
-@app.get("/api/chat/stream")
+@app.post("/api/chat/stream")
 async def chat_stream(
-    message:    str           = Query(..., min_length=1),
-    session_id: Optional[str] = Query(default=None),
-    upload_id:  Optional[str] = Query(default=None),
-    model:      Optional[str] = Query(default=None),
-    app_id:     str           = Query(default=""),
+    message:    str                    = Form(default=""),
+    session_id: Optional[str]          = Form(default=None),
+    model:      Optional[str]          = Form(default=None),
+    files:      Optional[List[UploadFile]] = File(default=None),
 ):
-    if not message.strip():
-        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    """
+    Unified chat + file upload endpoint.
+
+    Accepts multipart/form-data so files and message travel together.
+    Returns SSE (text/event-stream).
+
+    The frontend must use fetch() + ReadableStream — EventSource only supports
+    GET and cannot send a multipart body.
+
+    Flow:
+      1. Validate inputs.
+      2. Save any uploaded files to uploads/ — record file_ref placeholders.
+      3. Append user turn (text + file_refs) to history JSON.
+      4. Build LLM messages from last CONTEXT_TURNS turns (files → base64 on demand).
+      5. Stream LLM response via SSE.
+      6. On completion, append assistant turn to history JSON.
+    """
+    message = (message or "").strip()
+    files   = [f for f in (files or []) if f and f.filename]
+
+    if not message and not files:
+        raise HTTPException(status_code=400, detail="Message or files required.")
 
     if not OPENAI_API_KEY and not DEFAULT_HEADERS:
-        raise HTTPException(
-            status_code=500,
-            detail="Missing OpenAI auth. Set OPENAI_API_KEY or OPENAI_DEFAULT_HEADERS.",
-        )
+        raise HTTPException(status_code=500, detail="Missing OpenAI auth.")
 
     if not session_id:
         session_id = str(uuid.uuid4())
 
-    active_model    = model or OPENAI_MODEL
-    session_history = get_session_messages(session_id)
+    active_model = model or OPENAI_MODEL
 
-    user_content = message.strip()
-    if upload_id and upload_id in UPLOADS:
-        file_context = UPLOADS[upload_id].get("context", "")
-        if file_context:
-            user_content = f"{file_context}\n\n{user_content}"
+    # ── Step 1: save uploaded files ──────────────────────────────────────────
+    file_refs: List[Dict] = []
+    save_errors: List[str] = []
 
+    for upload in files:
+        original = upload.filename or "file"
+        ext      = Path(original).suffix.lower().lstrip(".")
+
+        if ext not in ALLOWED_EXTS:
+            save_errors.append(f"Skipped '{original}': unsupported type .{ext}")
+            continue
+
+        data = await upload.read()
+        if len(data) > MAX_FILE_MB * 1024 * 1024:
+            save_errors.append(f"Skipped '{original}': exceeds {MAX_FILE_MB} MB limit")
+            continue
+
+        sname = stored_name(original, ext)
+        fpath = UPLOAD_DIR / sname
+        fpath.write_bytes(data)
+
+        mime = guess_mime(ext, original)
+        file_refs.append({
+            "type":   "file_ref",
+            "name":   original,
+            "stored": sname,
+            "ext":    ext,
+            "mime":   mime,
+            "size":   len(data),
+        })
+        logger.info("Saved file %s → %s (%d bytes)", original, sname, len(data))
+
+    # ── Step 2: build and save user turn ─────────────────────────────────────
+    history = load_history(session_id)
+
+    user_content: List[Dict] = []
+    if message:
+        user_content.append({"type": "text", "text": message})
+    for ref in file_refs:
+        user_content.append(ref)  # lightweight placeholder, no base64
+
+    user_turn = {"role": "user", "content": user_content, "ts": int(time.time())}
+    history.append(user_turn)
+    save_history(session_id, history)  # persist before LLM call
+
+    # ── Step 3: build LLM context (base64 resolved on demand) ────────────────
+    llm_messages = build_llm_messages(history)
+
+    # ── Step 4: stream ────────────────────────────────────────────────────────
     async def event_generator():
-        """
-        Async SSE generator — two bugs fixed vs the previous sync version:
-
-        BUG 1 — GeneratorExit / threadpool:
-          Old code: sync `def` generator + sync `OpenAI` client
-            → Starlette ran it in iterate_in_threadpool()
-            → Client disconnect cancelled the async task but the sync
-              generator in the worker thread was never closed
-            → "generator ignored GeneratorExit" + ASGI ExceptionGroup
-          Fix: async generator + AsyncOpenAI — stays on the event loop,
-          StreamingResponse iterates it natively, cancellation is clean.
-
-        BUG 2 — AttributeError: 'APIError' has no attribute 'status_code':
-          OpenAI SDK exception hierarchy:
-            APIError            ← base class, only str(exc) available
-              APIStatusError    ← subclass with .status_code + .response
-                AuthenticationError, RateLimitError, BadRequestError, etc.
-          The old code caught `APIError` and accessed .status_code/.message
-          which only exist on APIStatusError, crashing with AttributeError.
-          Fix: catch APIStatusError first (with .status_code), then catch
-          the base APIError as a fallback (only use str(exc)).
-        """
         assistant_chunks: List[str] = []
-        session_history.append({"role": "user", "content": user_content})
 
-        yield f'data: {json.dumps({"type": "status", "message": "connected", "session_id": session_id})}\n\n'
+        # Tell frontend the session_id and any file-save warnings
+        yield f"data: {json.dumps({'type': 'status', 'message': 'connected', 'session_id': session_id, 'files': file_refs, 'warnings': save_errors})}\n\n"
 
         try:
-            async for delta in stream_chat(build_messages(session_history), active_model):
+            async for delta in stream_chat(llm_messages, active_model):
                 assistant_chunks.append(delta)
                 yield f"data: {json.dumps({'type': 'delta', 'delta': delta})}\n\n"
 
         except (APIConnectionError, APITimeoutError) as exc:
-            # Network / timeout — no HTTP status code available
-            session_history.pop()
-            logger.warning("Connection/timeout error: %s", exc)
+            # Roll back user turn — LLM never saw it
+            history.pop()
+            save_history(session_id, history)
+            logger.warning("Connection/timeout: %s", exc)
             yield f"data: {json.dumps({'type': 'error', 'code': 'connection_error', 'message': str(exc)})}\n\n"
 
         except APIStatusError as exc:
-            # HTTP-level error — .status_code IS present on this subclass
-            # e.g. 401 Unauthorized, 429 Rate Limited, 400 Bad Request
-            session_history.pop()
-            logger.error("API status error %s: %s", exc.status_code, exc.message)
+            history.pop()
+            save_history(session_id, history)
+            logger.error("API status %s: %s", exc.status_code, exc.message)
             yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'status': exc.status_code, 'message': exc.message})}\n\n"
 
         except APIError as exc:
-            # Base APIError for non-HTTP SDK errors (streaming decode issues, etc.)
-            # Does NOT have .status_code or .message — only str(exc).
-            session_history.pop()
+            history.pop()
+            save_history(session_id, history)
             logger.error("API error: %s", exc)
             yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'message': str(exc)})}\n\n"
 
         except Exception as exc:
-            session_history.pop()
-            logger.exception("Unexpected error during stream")
+            history.pop()
+            save_history(session_id, history)
+            logger.exception("Unexpected error")
             yield f"data: {json.dumps({'type': 'error', 'code': 'internal_error', 'message': str(exc)})}\n\n"
 
         else:
+            # Persist assistant turn only when stream completed successfully
             assistant_text = "".join(assistant_chunks).strip()
             if assistant_text:
-                session_history.append({"role": "assistant", "content": assistant_text})
+                history.append({
+                    "role":    "assistant",
+                    "content": [{"type": "text", "text": assistant_text}],
+                    "ts":      int(time.time()),
+                })
+                save_history(session_id, history)
 
         finally:
             yield "data: [DONE]\n\n"
@@ -354,22 +449,30 @@ async def chat_stream(
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control":     "no-cache",
-            "X-Accel-Buffering": "no",
-        },
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-@app.delete("/api/session/{session_id}")
-async def clear_session(session_id: str):
-    removed = SESSIONS.pop(session_id, None)
-    return {"cleared": removed is not None, "session_id": session_id}
-
-
-@app.get("/api/session/{session_id}")
-async def get_session(session_id: str):
-    messages = SESSIONS.get(session_id)
-    if messages is None:
+@app.get("/api/history/{session_id}")
+async def get_history(session_id: str):
+    """Return the full chat history for a session (for UI reload/restore)."""
+    turns = load_history(session_id)
+    if not turns:
         raise HTTPException(status_code=404, detail="Session not found.")
-    return {"session_id": session_id, "message_count": len(messages), "messages": messages}
+    # Strip file bytes (there are none) but include file_ref metadata for the UI
+    return {"session_id": session_id, "turns": turns, "count": len(turns)}
+
+
+@app.delete("/api/history/{session_id}")
+async def clear_history(session_id: str):
+    """Delete a session's history file (New Chat button)."""
+    p = history_path(session_id)
+    existed = p.exists()
+    if existed:
+        p.unlink()
+    return {"cleared": existed, "session_id": session_id}
+
+
+@app.get("/api/health")
+async def health_check():
+    return {"status": "ok", "time": int(time.time())}

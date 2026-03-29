@@ -1,37 +1,30 @@
 /**
  * Widget.jsx — AI Support Chat Widget
  *
- * STREAMING MARKDOWN STRATEGY
- * ───────────────────────────
- * ChatGPT / Claude / Gemini render markdown live during streaming by using an
- * incremental parser. We replicate this with a lightweight "safe-split" approach:
+ * ARCHITECTURE CHANGES in this version
+ * ──────────────────────────────────────
+ * 1. UNIFIED SEND: Files and message are sent together in ONE multipart POST
+ *    to /api/chat/stream. There is no separate upload step. The page never
+ *    reloads because we use fetch() not a <form> submit.
  *
- *   For every incoming delta:
- *     1. Scan the accumulated text backwards to find the last INCOMPLETE block
- *        (a table row with no closing blank line, an unclosed code fence, or
- *        an unfinished heading/list item).
- *     2. Everything BEFORE that block is "safe" — fully terminated markdown
- *        that the parser can handle without producing garbage.
- *     3. The incomplete trailing block is rendered as plain <span> text.
+ * 2. FETCH + ReadableStream for SSE over POST: EventSource only supports GET
+ *    and cannot carry a multipart body. We use fetch() and manually parse the
+ *    SSE text/event-stream response line-by-line via a ReadableStream reader.
+ *    This is exactly how ChatGPT's frontend works.
  *
- *   When [DONE] arrives:
- *     - Clear the split; render the whole accumulated text as markdown once.
- *       This catches any edge-case the splitter missed and ensures the final
- *       output is always fully parsed.
+ * 3. FILE DISPLAY IN CHAT: When the server confirms a file was saved it sends
+ *    back a `files` array in the status event. Those file_ref objects are
+ *    stored in the user turn and rendered as chips/thumbnails in the message.
+ *    Images show a thumbnail from the local blob URL (available before upload).
+ *    Non-images show a file-type badge.
  *
- * This gives live table rows, live code highlighting, live bold/italic —
- * exactly what the major chat UIs do — without ever feeding incomplete
- * markdown tokens to the parser.
+ * 4. SESSION PERSISTENCE: session_id is stored in sessionStorage so refreshing
+ *    the page restores the same session. History is on the server as JSON.
  *
- * OTHER FIXES IN THIS FILE
- * ────────────────────────
- * - RENDERER is passed as a LOCAL option to marked.parse(), never via
- *   marked.use() which would mutate the global instance and corrupt the
- *   renderer chain inside IIFE bundles.
- * - pendingIdRef is a ref, not state, so closeStream() always reads the
- *   live value and never suffers stale-closure issues.
- * - Upload FormData field: "files" not "files[]" (FastAPI binding).
- * - breaks: false so \n inside table source is never converted to <br>.
+ * 5. STREAMING MARKDOWN: splitStreamingText() splits accumulated text into
+ *    "safe" (fully terminated markdown blocks) and "unsafe" (trailing
+ *    incomplete block). Safe → parsed HTML; unsafe → plain text span.
+ *    On [DONE] → full final parse. Tables, code blocks, bold all stream live.
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -41,35 +34,41 @@ import hljs from "highlight.js/lib/common";
 import { Send, Mic, Paperclip, X, MessagesSquare } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Stable session ID
+// Session ID — persisted in sessionStorage so page refresh keeps the session
 // ─────────────────────────────────────────────────────────────────────────────
 
-function useStableId() {
+function useSessionId() {
   const ref = useRef(null);
   if (!ref.current) {
-    ref.current =
-      typeof crypto !== "undefined" && crypto.randomUUID
+    const stored = sessionStorage.getItem("aisw_session");
+    if (stored) {
+      ref.current = stored;
+    } else {
+      const id = typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `sess-${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem("aisw_session", id);
+      ref.current = id;
+    }
   }
   return ref.current;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Icons (used inside dangerouslySetInnerHTML)
+// Icons
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COPY_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
+const COPY_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none">
   <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
   <rect x="4" y="4" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
 </svg>`;
 
-const TICK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
+const TICK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none">
   <polyline points="20 6 9 17 4 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Marked renderer — always passed as a LOCAL option, never via marked.use()
+// Marked — renderer passed as LOCAL option, never via marked.use()
 // ─────────────────────────────────────────────────────────────────────────────
 
 const RENDERER = new Renderer();
@@ -88,11 +87,9 @@ RENDERER.code = function (token) {
     highlighted = auto.value;
     language = auto.language || "text";
   }
-  const label = language.replace(/[^a-z0-9_+.-]/gi, "") || "text";
-
+  const label = (language || "text").replace(/[^a-z0-9_+.-]/gi, "");
   return `<div class="aisw-codeblock" data-language="${label}">
-  <div class="aisw-codebar">
-    <span class="aisw-codelang">${label}</span>
+  <div class="aisw-codebar"><span class="aisw-codelang">${label}</span>
     <button class="aisw-copy" type="button" aria-label="Copy code">${COPY_ICON}</button>
   </div>
   <pre><code class="hljs language-${label}">${highlighted}</code></pre>
@@ -109,83 +106,58 @@ RENDERER.link = function (token) {
 RENDERER.table = function (token) {
   const inline = (cell) =>
     this.parser ? this.parser.parseInline(cell.tokens ?? []) : (cell.text ?? "");
-
   const ths = (token.header ?? [])
     .map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</th>`)
     .join("");
-
   const trs = (token.rows ?? [])
     .map((row) =>
-      "<tr>" +
-      row.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</td>`).join("") +
-      "</tr>"
-    )
-    .join("");
-
+      "<tr>" + row.map((c) =>
+        `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</td>`
+      ).join("") + "</tr>"
+    ).join("");
   return `<div class="aisw-table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
 };
 
 const MARKED_OPTS = { renderer: RENDERER, gfm: true, breaks: false, pedantic: false };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// renderMarkdown — parse + sanitise a COMPLETE markdown string
-// ─────────────────────────────────────────────────────────────────────────────
-
 function renderMarkdown(text) {
   const raw = marked.parse(String(text ?? ""), MARKED_OPTS);
-  return DOMPurify.sanitize(raw, {
-    ADD_ATTR: ["data-language", "target", "rel", "style"],
-  });
+  return DOMPurify.sanitize(raw, { ADD_ATTR: ["data-language", "target", "rel", "style"] });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// splitStreamingText — the core of live markdown rendering
+// splitStreamingText — live markdown rendering during streaming
 //
-// Splits accumulated stream text into:
-//   safe   — fully terminated blocks, safe to parse as markdown
-//   unsafe — the trailing incomplete block, rendered as plain text
-//
-// Rules (checked in order):
-//   1. Unclosed code fence (``` count is odd) → everything from the opening
-//      fence onward is unsafe.
-//   2. Active table → any pipe-prefixed lines at the end of the text that
-//      are NOT followed by a blank line are unsafe.  A blank line after the
-//      last row signals the table is closed.
-//   3. Otherwise the whole text is safe.
+// Returns { safe, unsafe }:
+//   safe   = fully terminated markdown blocks → parse as HTML
+//   unsafe = trailing incomplete block        → render as plain text
 // ─────────────────────────────────────────────────────────────────────────────
 
 function splitStreamingText(text) {
   const lines = text.split("\n");
 
-  // ── Rule 1: unclosed code fence ───────────────────────────────────────────
+  // Rule 1: unclosed code fence (odd ``` count)
   const fenceCount = (text.match(/^```/gm) || []).length;
   if (fenceCount % 2 !== 0) {
-    // Walk backwards to find the opening ``` line
     for (let i = lines.length - 1; i >= 0; i--) {
       if (lines[i].startsWith("```")) {
-        return {
-          safe:   lines.slice(0, i).join("\n"),
-          unsafe: lines.slice(i).join("\n"),
-        };
+        return { safe: lines.slice(0, i).join("\n"), unsafe: lines.slice(i).join("\n") };
       }
     }
     return { safe: "", unsafe: text };
   }
 
-  // ── Rule 2: active (unclosed) table ──────────────────────────────────────
-  // Walk backwards. If we hit a blank line first → table is closed → safe.
-  // If we hit pipe lines before any blank line → table is still open → unsafe.
+  // Rule 2: active table (pipe lines at end not followed by blank line)
   let tableStartLine = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
     const trimmed = lines[i].trim();
-    if (trimmed === "") break;                         // blank line → table closed
+    if (trimmed === "") break;
     if (trimmed.startsWith("|") || trimmed.match(/^[-:| ]+$/)) {
-      tableStartLine = i;                              // this line belongs to a table
+      tableStartLine = i;
     } else {
-      break;                                           // non-table line → stop
+      break;
     }
   }
-
   if (tableStartLine > 0) {
     return {
       safe:   lines.slice(0, tableStartLine).join("\n"),
@@ -193,61 +165,83 @@ function splitStreamingText(text) {
     };
   }
 
-  // ── Everything is safe ────────────────────────────────────────────────────
   return { safe: text, unsafe: "" };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AssistantBubble — renders a single assistant message
-//
-// While streaming:
-//   • "safe" portion → parsed markdown HTML (tables, bold, code blocks, etc.)
-//   • "unsafe" portion → raw plain text <span> (the incomplete trailing block)
-//
-// After [DONE] (msg.streaming === false):
-//   • Full text → parsed markdown HTML in one pass
+// Misc utils
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DEFAULT_GREETING = "Hello! How can I help you today?";
+
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return "";
+  const units = ["B", "KB", "MB", "GB"];
+  let size = bytes, i = 0;
+  while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
+  return `${size.toFixed(size >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FileChip — renders a single file attachment in the chat bubble
+// ─────────────────────────────────────────────────────────────────────────────
+
+function FileChip({ file }) {
+  const isImage = IMAGE_EXTS.has((file.ext || "").toLowerCase());
+  return (
+    <div className="aisw-attach-chip">
+      {isImage && file.previewUrl ? (
+        <img src={file.previewUrl} alt={file.name} className="aisw-attach-img" />
+      ) : (
+        <div className="aisw-attach-icon">{(file.ext || "file").toUpperCase()}</div>
+      )}
+      <div className="aisw-attach-info">
+        <span className="aisw-attach-name">{file.name}</span>
+        {file.size != null && (
+          <span className="aisw-attach-size">{formatBytes(file.size)}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AssistantBubble — live streaming markdown render
 // ─────────────────────────────────────────────────────────────────────────────
 
 const AssistantBubble = React.memo(function AssistantBubble({ msg, isPending }) {
-  // Typing dots: bubble exists but zero text has arrived yet
   if (isPending && !msg.text?.trim()) {
     return (
       <div className="aisw-typing-bubble">
-        <span className="aisw-dot" /><span className="aisw-dot" /><span className="aisw-dot" />
+        <span className="aisw-dot"/><span className="aisw-dot"/><span className="aisw-dot"/>
         <span className="aisw-typing-text">Typing…</span>
       </div>
     );
   }
 
-  // After stream ends — render the complete text once
+  // Stream finished — one clean full parse
   if (!msg.streaming) {
     return (
-      <div
-        className="aisw-markdown"
-        dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }}
+      <div className="aisw-markdown"
+        dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text || "") }}
       />
     );
   }
 
-  // During streaming — split into safe + unsafe portions
-  const { safe, unsafe } = splitStreamingText(msg.text);
-
+  // Streaming — split safe/unsafe
+  const { safe, unsafe } = splitStreamingText(msg.text || "");
   return (
     <div className="aisw-markdown">
-      {/* Safe: fully terminated blocks, parsed as rich markdown */}
-      {safe && (
-        <div dangerouslySetInnerHTML={{ __html: renderMarkdown(safe) }} />
-      )}
-      {/* Unsafe: incomplete trailing block, shown as plain text */}
-      {unsafe && (
-        <span className="aisw-streaming-tail">{unsafe}</span>
-      )}
+      {safe  && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(safe) }} />}
+      {unsafe && <span className="aisw-streaming-tail">{unsafe}</span>}
     </div>
   );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Clipboard helpers (shadow-DOM safe)
+// Clipboard helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
 function execCommandCopy(text) {
@@ -268,83 +262,38 @@ function copyText(text) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Misc utils
-// ─────────────────────────────────────────────────────────────────────────────
-
-const DEFAULT_GREETING = "Hello! How can I help you today?";
-
-function formatBytes(bytes) {
-  if (!bytes && bytes !== 0) return "";
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes, i = 0;
-  while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-  return `${size.toFixed(size >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// AttachmentBubble — in-chat file chip row
-// ─────────────────────────────────────────────────────────────────────────────
-
-function AttachmentBubble({ attachments }) {
-  if (!attachments?.length) return null;
-  return (
-    <div className="aisw-attachment-bubble">
-      {attachments.map((item) => (
-        <div key={item.id} className="aisw-attach-chip">
-          {item.isImage && item.previewUrl
-            ? <img src={item.previewUrl} alt={item.name} className="aisw-attach-img" />
-            : <div className="aisw-attach-icon">{(item.ext || "file").toUpperCase()}</div>
-          }
-          <div className="aisw-attach-info">
-            <span className="aisw-attach-name">{item.name}</span>
-            <span className="aisw-attach-size">{formatBytes(item.size)}</span>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Widget
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function Widget({ config, onClose }) {
-  const sessionId = useStableId();
+  const sessionId = useSessionId();
 
   const [isOpen,        setIsOpen]        = useState(false);
   const [isLoading,     setIsLoading]     = useState(false);
-  const [isUploading,   setIsUploading]   = useState(false);
   const [input,         setInput]         = useState("");
-  const [selectedFiles, setSelectedFiles] = useState([]);
-  const [uploadId,      setUploadId]      = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);  // pending (not yet sent)
 
-  // Message shape: { id, role, type, text?, attachments?, streaming? }
+  // Message shape:
+  //   { id, role:"user"|"assistant", text?, files?:[FileRef], streaming?, type? }
   const [messages, setMessages] = useState([{
-    id: "greeting", role: "assistant", type: "text",
+    id: "greeting", role: "assistant",
     text: config.greeting || DEFAULT_GREETING, streaming: false,
   }]);
 
-  const pendingIdRef   = useRef(null);   // ref so closeStream() never has a stale value
+  const pendingIdRef   = useRef(null);
+  const abortRef       = useRef(null);   // AbortController for fetch stream
   const messagesRef    = useRef(null);
-  const eventSourceRef = useRef(null);
   const textareaRef    = useRef(null);
   const fileInputRef   = useRef(null);
 
-  // ── URLs ───────────────────────────────────────────────────────────────────
+  // ── URL ────────────────────────────────────────────────────────────────────
 
   const streamUrl = useMemo(() => {
-    const raw = (config.endpoint || "http://localhost:8000").replace(/\/$/, "");
-    return raw.includes("/api/chat/stream") ? raw : `${raw}/api/chat/stream`;
+    const base = (config.endpoint || "http://localhost:8000")
+      .replace(/\/$/, "")
+      .replace(/\/api\/chat\/stream$/, "");
+    return `${base}/api/chat/stream`;
   }, [config.endpoint]);
-
-  const uploadUrl = useMemo(() => {
-    const base = (config.endpoint || window.location.origin)
-      .replace(/\/$/, "").replace(/\/api\/chat\/stream$/, "");
-    const raw = config.uploadEndpoint || `${base}/api/upload`;
-    try { return new URL(raw, window.location.href).toString(); }
-    catch (_) { return raw; }
-  }, [config.endpoint, config.uploadEndpoint]);
 
   // ── Auto-scroll ────────────────────────────────────────────────────────────
 
@@ -353,7 +302,8 @@ export default function Widget({ config, onClose }) {
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
   }, [messages]);
 
-  useEffect(() => () => eventSourceRef.current?.close(), []);
+  // Abort fetch on unmount
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // ── Copy-button delegation ─────────────────────────────────────────────────
 
@@ -375,7 +325,7 @@ export default function Widget({ config, onClose }) {
     return () => container.removeEventListener("click", handle);
   }, []);
 
-  // ── Textarea resize ────────────────────────────────────────────────────────
+  // ── Textarea auto-resize ───────────────────────────────────────────────────
 
   const resizeTextarea = useCallback(() => {
     const el = textareaRef.current;
@@ -392,19 +342,22 @@ export default function Widget({ config, onClose }) {
 
   useEffect(() => { resizeTextarea(); }, [input, resizeTextarea]);
 
-  // ── File handling ──────────────────────────────────────────────────────────
+  // ── File selection ─────────────────────────────────────────────────────────
 
   const openFilePicker = () => fileInputRef.current?.click();
 
   const handleFilesSelected = (e) => {
-    const allowed = new Set(["jpg","jpeg","png","gif","webp","pdf","doc","docx","xls","xlsx","csv"]);
+    const allowed = new Set(["jpg","jpeg","png","gif","webp","pdf","doc","docx","xls","xlsx","csv","txt"]);
     const additions = Array.from(e.target.files || []).flatMap((file) => {
       const ext = (file.name.split(".").pop() || "").toLowerCase();
       if (!allowed.has(ext)) return [];
       const isImage = file.type.startsWith("image/");
       return [{
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        file, name: file.name, size: file.size, ext, isImage,
+        id:         `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        name:       file.name,
+        size:       file.size,
+        ext,
         previewUrl: isImage ? URL.createObjectURL(file) : "",
       }];
     });
@@ -420,148 +373,195 @@ export default function Widget({ config, onClose }) {
     });
   };
 
-  // ── Upload ─────────────────────────────────────────────────────────────────
+  // ── Stream abort ───────────────────────────────────────────────────────────
 
-  async function uploadSelectedFiles(filesToUpload) {
-    if (!filesToUpload.length) return null;
-    const fd = new FormData();
-    // "files" not "files[]" — FastAPI List[UploadFile] binds to literal field name
-    filesToUpload.forEach((item) => fd.append("files", item.file));
-    setIsUploading(true);
-    try {
-      const res = await fetch(uploadUrl, { method: "POST", body: fd });
-      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-      const data = await res.json().catch(() => ({}));
-      if (data?.success === false) throw new Error(data.error || "Upload failed");
-      return data;
-    } finally {
-      setIsUploading(false);
-    }
-  }
-
-  // ── Stream close ───────────────────────────────────────────────────────────
-
-  function closeStream() {
-    eventSourceRef.current?.close();
-    eventSourceRef.current = null;
+  function stopStream() {
+    abortRef.current?.abort();
+    abortRef.current = null;
     const pid = pendingIdRef.current;
     if (pid) {
+      // flip streaming:false so final text is parsed as markdown
       setMessages((prev) =>
-        prev.filter((m) => m.id !== pid || (m.text?.trim().length ?? 0) > 0)
+        prev.map((m) => m.id === pid ? { ...m, streaming: false } : m)
       );
       pendingIdRef.current = null;
     }
     setIsLoading(false);
   }
 
-  // ── Send ───────────────────────────────────────────────────────────────────
+  // ── Send — the core function ───────────────────────────────────────────────
+  //
+  // Uses fetch() + ReadableStream to POST multipart/form-data and consume
+  // the SSE response line-by-line. This is the only way to send files AND
+  // receive a streaming response — EventSource doesn't support POST bodies.
 
   async function handleSend() {
     const text     = input.trim();
     const hasFiles = selectedFiles.length > 0;
-    if ((!text && !hasFiles) || isLoading || isUploading) return;
+    if ((!text && !hasFiles) || isLoading) return;
 
     const filesToSend = [...selectedFiles];
     setInput("");
     setSelectedFiles([]);
 
+    // ── Show user text bubble ────────────────────────────────────────────────
     if (text) {
       setMessages((p) => [...p, {
-        id: `user-${Date.now()}`, role: "user", type: "text", text,
+        id: `user-${Date.now()}`, role: "user", text,
       }]);
     }
 
+    // ── Show pending file chips immediately (blob URLs available before upload)
+    const pendingFileId = hasFiles ? `files-${Date.now()}` : null;
     if (hasFiles) {
       setMessages((p) => [...p, {
-        id: `attachments-${Date.now()}`, role: "user",
-        type: "attachments", attachments: filesToSend,
+        id:    pendingFileId,
+        role:  "user",
+        text:  "",
+        files: filesToSend.map((f) => ({
+          name:       f.name,
+          ext:        f.ext,
+          size:       f.size,
+          previewUrl: f.previewUrl,
+          pending:    true,   // mark as not-yet-confirmed by server
+        })),
       }]);
     }
 
-    let activeUploadId = uploadId;
-    if (hasFiles) {
-      try {
-        const result = await uploadSelectedFiles(filesToSend);
-        if (result?.upload_id) { activeUploadId = result.upload_id; setUploadId(result.upload_id); }
-      } catch (err) {
-        setMessages((p) => [...p, {
-          id: `upload-error-${Date.now()}`, role: "assistant", type: "text",
-          text: `Upload failed: ${err?.message || "Unknown error"}`, streaming: false,
-        }]);
-        return;
-      }
-    }
-
+    // ── Create empty streaming assistant bubble ──────────────────────────────
     const assistantId = `assistant-${Date.now()}`;
     pendingIdRef.current = assistantId;
     setMessages((p) => [...p, {
-      id: assistantId, role: "assistant", type: "text",
-      text: "", streaming: true,
+      id: assistantId, role: "assistant", text: "", streaming: true,
     }]);
     setIsLoading(true);
 
-    const url = new URL(streamUrl);
-    url.searchParams.set("message", text || "Please review the uploaded files.");
-    url.searchParams.set("session_id", sessionId);
-    if (activeUploadId) { url.searchParams.set("upload_id", activeUploadId); setUploadId(null); }
-    if (config.appId)   url.searchParams.set("app_id", config.appId);
+    // ── Build multipart form ─────────────────────────────────────────────────
+    const fd = new FormData();
+    fd.append("message", text || "Please review the attached files and respond.");
+    fd.append("session_id", sessionId);
+    if (config.appId) fd.append("app_id", config.appId);
+    filesToSend.forEach((item) => fd.append("files", item.file, item.name));
 
-    const es = new EventSource(url.toString());
-    eventSourceRef.current = es;
+    // ── Fetch SSE stream ─────────────────────────────────────────────────────
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-    es.onmessage = (event) => {
-      if (event.data === "[DONE]") {
-        // Mark message complete → AssistantBubble will do one final full parse
-        setMessages((prev) =>
-          prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m)
-        );
-        closeStream();
-        return;
+    let buffer = "";
+
+    try {
+      const res = await fetch(streamUrl, {
+        method: "POST",
+        body:   fd,
+        signal: controller.signal,
+        // Do NOT set Content-Type — browser sets it with boundary automatically
+      });
+
+      if (!res.ok) {
+        throw new Error(`Server error ${res.status}: ${await res.text()}`);
       }
 
-      let payload;
-      try { payload = JSON.parse(event.data); } catch (_) { return; }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
 
-      if (payload?.type === "error") {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, text: `Something went wrong: ${payload.message || ""}`, streaming: false }
-              : m
-          )
-        );
-        closeStream();
-        return;
+      // Read SSE line by line
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop(); // keep incomplete last line
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (raw === "[DONE]") {
+            // Full text received — flip streaming off for final markdown parse
+            setMessages((prev) =>
+              prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m)
+            );
+            stopStream();
+            return;
+          }
+
+          let payload;
+          try { payload = JSON.parse(raw); } catch (_) { continue; }
+
+          if (payload.type === "status") {
+            // Server confirmed files were saved — replace pending chips with
+            // confirmed file_refs that include the server-assigned stored name
+            if (payload.files?.length && pendingFileId) {
+              const confirmedFiles = payload.files.map((f, i) => ({
+                ...f,
+                // Keep local blob preview URL for images
+                previewUrl: filesToSend[i]?.previewUrl || "",
+              }));
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === pendingFileId
+                    ? { ...m, files: confirmedFiles, pending: false }
+                    : m
+                )
+              );
+            }
+          }
+
+          else if (payload.type === "delta" && payload.delta) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, text: m.text + payload.delta }
+                  : m
+              )
+            );
+          }
+
+          else if (payload.type === "error") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, text: `Error: ${payload.message || "Something went wrong"}`, streaming: false }
+                  : m
+              )
+            );
+            stopStream();
+            return;
+          }
+        }
       }
-
-      if (payload?.type === "delta" && payload.delta) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId ? { ...m, text: m.text + payload.delta } : m
-          )
-        );
-      }
-    };
-
-    es.onerror = () => {
+    } catch (err) {
+      if (err.name === "AbortError") return; // user cancelled
       setMessages((prev) =>
-        prev.map((m) => m.id === assistantId ? { ...m, streaming: false } : m)
+        prev.map((m) =>
+          m.id === assistantId
+            ? { ...m, text: `Connection error: ${err.message}`, streaming: false }
+            : m
+        )
       );
-      closeStream();
-    };
+    } finally {
+      // Ensure loading state is always cleared
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId && m.streaming ? { ...m, streaming: false } : m
+        )
+      );
+      pendingIdRef.current = null;
+      setIsLoading(false);
+    }
   }
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
   };
 
-  const canSend = !isLoading && !isUploading &&
-    (input.trim().length > 0 || selectedFiles.length > 0);
+  const canSend = !isLoading && (input.trim().length > 0 || selectedFiles.length > 0);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <div className="aisw">
+      {/* FAB */}
       {!isOpen && (
         <button className="aisw-fab" onClick={() => setIsOpen(true)} aria-label="Open chat">
           <MessagesSquare size={22} />
@@ -586,47 +586,52 @@ export default function Widget({ config, onClose }) {
               </div>
             </div>
             <button className="aisw-icon" aria-label="Close chat"
-              onClick={() => { setIsOpen(false); closeStream(); onClose?.(); }}>
+              onClick={() => { setIsOpen(false); stopStream(); onClose?.(); }}>
               <X size={16} />
             </button>
           </div>
 
           {/* Messages */}
           <div className="aisw-messages" ref={messagesRef}>
-            {messages.map((msg) => {
-              if (msg.type === "attachments") {
-                return (
-                  <div key={msg.id} className="aisw-bubble user aisw-bubble--attachments">
-                    <AttachmentBubble attachments={msg.attachments} />
+            {messages.map((msg) => (
+              <div key={msg.id} className={`aisw-bubble ${msg.role}`}>
+
+                {/* File chips inside user bubble */}
+                {msg.files?.length > 0 && (
+                  <div className={`aisw-file-chips${msg.text ? " aisw-file-chips--with-text" : ""}`}>
+                    {msg.files.map((f, i) => (
+                      <FileChip key={`${msg.id}-${i}`} file={f} />
+                    ))}
                   </div>
-                );
-              }
-              return (
-                <div key={msg.id} className={`aisw-bubble ${msg.role}`}>
-                  {msg.role === "assistant" ? (
-                    <AssistantBubble
-                      msg={msg}
-                      isPending={isLoading && msg.id === pendingIdRef.current}
-                    />
-                  ) : (
-                    msg.text
-                  )}
-                </div>
-              );
-            })}
+                )}
+
+                {/* Text content */}
+                {msg.role === "assistant" ? (
+                  <AssistantBubble
+                    msg={msg}
+                    isPending={isLoading && msg.id === pendingIdRef.current}
+                  />
+                ) : (
+                  msg.text && <span>{msg.text}</span>
+                )}
+              </div>
+            ))}
           </div>
 
           {/* Input */}
           <div className="aisw-input">
             <div className="aisw-input-shell">
+
+              {/* Pending file previews inside input box */}
               {selectedFiles.length > 0 && (
                 <div className="aisw-attachments">
                   {selectedFiles.map((item) => (
                     <div key={item.id} className="aisw-attachment">
-                      {item.isImage
-                        ? <img src={item.previewUrl} alt={item.name} className="aisw-attachment-thumb" />
-                        : <div className="aisw-attachment-icon">{item.ext?.toUpperCase() || "FILE"}</div>
-                      }
+                      {item.previewUrl ? (
+                        <img src={item.previewUrl} alt={item.name} className="aisw-attachment-thumb" />
+                      ) : (
+                        <div className="aisw-attachment-icon">{item.ext?.toUpperCase() || "FILE"}</div>
+                      )}
                       <div className="aisw-attachment-meta">
                         <div className="aisw-attachment-name">{item.name}</div>
                         <div className="aisw-attachment-size">{formatBytes(item.size)}</div>
@@ -645,21 +650,21 @@ export default function Widget({ config, onClose }) {
                 placeholder="Message…" value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                disabled={isLoading || isUploading}
+                disabled={isLoading}
               />
 
               <div className="aisw-input-row">
                 <div className="aisw-tools"><span className="aisw-tool-spacer" /></div>
                 <div className="aisw-actions">
                   <input ref={fileInputRef} type="file" multiple className="aisw-file-input"
-                    accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv"
-                    onChange={handleFilesSelected} disabled={isLoading || isUploading} />
+                    accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                    onChange={handleFilesSelected} disabled={isLoading} />
                   <button className="aisw-icon" type="button" aria-label="Attach file"
-                    onClick={openFilePicker} disabled={isLoading || isUploading}>
+                    onClick={openFilePicker} disabled={isLoading}>
                     <Paperclip size={15} />
                   </button>
                   <button className="aisw-icon" type="button" aria-label="Voice input"
-                    disabled={isLoading || isUploading}>
+                    disabled={isLoading}>
                     <Mic size={15} />
                   </button>
                   <button className="aisw-icon aisw-send-btn" onClick={handleSend}
