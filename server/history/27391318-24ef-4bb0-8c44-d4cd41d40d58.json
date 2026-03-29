@@ -1,0 +1,22 @@
+[
+  {
+    "role": "user",
+    "content": [
+      {
+        "type": "text",
+        "text": "nice day"
+      }
+    ],
+    "ts": 1774780379
+  },
+  {
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "It is! 😊 How can I help you today?"
+      }
+    ],
+    "ts": 1774780381
+  }
+]

@@ -31,7 +31,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
 import hljs from "highlight.js/lib/common";
-import { Send, Mic, Paperclip, X, MessagesSquare } from "lucide-react";
+import { Send, Mic, Paperclip, X, MessagesSquare, MoreVertical, Maximize2, Minimize2 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Session ID — persisted in sessionStorage so page refresh keeps the session
@@ -67,6 +67,16 @@ const TICK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none">
   <polyline points="20 6 9 17 4 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
+function escapeAttr(value) {
+  const text = String(value ?? "");
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Marked — renderer passed as LOCAL option, never via marked.use()
 // ─────────────────────────────────────────────────────────────────────────────
@@ -88,9 +98,10 @@ RENDERER.code = function (token) {
     language = auto.language || "text";
   }
   const label = (language || "text").replace(/[^a-z0-9_+.-]/gi, "");
+  const copyAttr = escapeAttr(rawText);
   return `<div class="aisw-codeblock" data-language="${label}">
   <div class="aisw-codebar"><span class="aisw-codelang">${label}</span>
-    <button class="aisw-copy" type="button" aria-label="Copy code">${COPY_ICON}</button>
+    <button class="aisw-copy" type="button" aria-label="Copy code" data-copy-text="${copyAttr}">${COPY_ICON}</button>
   </div>
   <pre><code class="hljs language-${label}">${highlighted}</code></pre>
 </div>`;
@@ -122,7 +133,7 @@ const MARKED_OPTS = { renderer: RENDERER, gfm: true, breaks: false, pedantic: fa
 
 function renderMarkdown(text) {
   const raw = marked.parse(String(text ?? ""), MARKED_OPTS);
-  return DOMPurify.sanitize(raw, { ADD_ATTR: ["data-language", "target", "rel", "style"] });
+  return DOMPurify.sanitize(raw, { ADD_ATTR: ["data-language", "target", "rel", "style", "data-copy-text"] });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -268,17 +279,24 @@ function copyText(text) {
 export default function Widget({ config, onClose }) {
   const sessionId = useSessionId();
 
+  const greetingMessage = useMemo(() => ({
+    id: "greeting",
+    role: "assistant",
+    text: config.greeting || DEFAULT_GREETING,
+    streaming: false,
+  }), [config.greeting]);
+
   const [isOpen,        setIsOpen]        = useState(false);
   const [isLoading,     setIsLoading]     = useState(false);
   const [input,         setInput]         = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);  // pending (not yet sent)
+  const [messages, setMessages] = useState(() => [greetingMessage]);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(false);
 
-  // Message shape:
-  //   { id, role:"user"|"assistant", text?, files?:[FileRef], streaming?, type? }
-  const [messages, setMessages] = useState([{
-    id: "greeting", role: "assistant",
-    text: config.greeting || DEFAULT_GREETING, streaming: false,
-  }]);
+  const menuRef = useRef(null);
+  const menuButtonRef = useRef(null);
 
   const pendingIdRef   = useRef(null);
   const abortRef       = useRef(null);   // AbortController for fetch stream
@@ -288,12 +306,12 @@ export default function Widget({ config, onClose }) {
 
   // ── URL ────────────────────────────────────────────────────────────────────
 
-  const streamUrl = useMemo(() => {
-    const base = (config.endpoint || "http://localhost:8000")
-      .replace(/\/$/, "")
-      .replace(/\/api\/chat\/stream$/, "");
-    return `${base}/api/chat/stream`;
+  const endpointBase = useMemo(() => {
+    const normalized = (config.endpoint || "http://localhost:8000").replace(/\/$/, "");
+    return normalized.replace(/\/api\/chat\/stream$/, "");
   }, [config.endpoint]);
+
+  const streamUrl = useMemo(() => `${endpointBase}/api/chat/stream`, [endpointBase]);
 
   // ── Auto-scroll ────────────────────────────────────────────────────────────
 
@@ -314,8 +332,9 @@ export default function Widget({ config, onClose }) {
       const btn  = e.target.closest(".aisw-copy");
       if (!btn) return;
       const code = btn.closest(".aisw-codeblock")?.querySelector("code");
-      if (!code) return;
-      copyText(code.textContent || "").then(() => {
+      const text = btn.dataset.copyText ?? code?.textContent ?? "";
+      if (!text) return;
+      copyText(text).then(() => {
         btn.setAttribute("data-copied", "true");
         btn.innerHTML = TICK_ICON;
         setTimeout(() => { btn.removeAttribute("data-copied"); btn.innerHTML = COPY_ICON; }, 1200);
@@ -324,6 +343,29 @@ export default function Widget({ config, onClose }) {
     container.addEventListener("click", handle);
     return () => container.removeEventListener("click", handle);
   }, []);
+
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+    const handle = (event) => {
+      const target = event.target;
+      if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) {
+        return;
+      }
+      setIsMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handle);
+    document.addEventListener("touchstart", handle);
+    return () => {
+      document.removeEventListener("mousedown", handle);
+      document.removeEventListener("touchstart", handle);
+    };
+  }, [isMenuOpen]);
+
+  useEffect(() => {
+    if (!isOpen && isMenuOpen) {
+      setIsMenuOpen(false);
+    }
+  }, [isOpen, isMenuOpen]);
 
   // ── Textarea auto-resize ───────────────────────────────────────────────────
 
@@ -341,6 +383,23 @@ export default function Widget({ config, onClose }) {
   }, []);
 
   useEffect(() => { resizeTextarea(); }, [input, resizeTextarea]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const mm = window.matchMedia("(max-width: 640px)");
+    const handle = () => setIsMobileView(mm.matches);
+    handle();
+    mm.addEventListener("change", handle);
+    return () => mm.removeEventListener("change", handle);
+  }, []);
+
+  useEffect(() => {
+    if (isMobileView && isExpanded) {
+      setIsExpanded(false);
+    }
+  }, [isMobileView, isExpanded]);
 
   // ── File selection ─────────────────────────────────────────────────────────
 
@@ -388,6 +447,23 @@ export default function Widget({ config, onClose }) {
     }
     setIsLoading(false);
   }
+
+  const handleDeleteConversation = useCallback(async () => {
+    setIsMenuOpen(false);
+    stopStream();
+    selectedFiles.forEach((item) => {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+    setSelectedFiles([]);
+    setInput("");
+    setMessages([greetingMessage]);
+    setIsExpanded(false);
+    try {
+      await fetch(`${endpointBase}/api/history/${sessionId}`, { method: "DELETE" });
+    } catch (err) {
+      console.error("Failed to delete history", err);
+    }
+  }, [endpointBase, greetingMessage, selectedFiles, sessionId]);
 
   // ── Send — the core function ───────────────────────────────────────────────
   //
@@ -557,6 +633,12 @@ export default function Widget({ config, onClose }) {
 
   const canSend = !isLoading && (input.trim().length > 0 || selectedFiles.length > 0);
 
+  const panelClassName = [
+    "aisw-panel",
+    isExpanded ? "aisw-panel--expanded" : "",
+    isMobileView ? "aisw-panel--fullscreen" : "",
+  ].filter(Boolean).join(" ");
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -569,7 +651,7 @@ export default function Widget({ config, onClose }) {
       )}
 
       {isOpen && (
-        <div className="aisw-panel" role="dialog" aria-live="polite">
+        <div className={panelClassName} role="dialog" aria-live="polite">
 
           {/* Header */}
           <div className="aisw-header">
@@ -577,18 +659,43 @@ export default function Widget({ config, onClose }) {
               <div className="aisw-title">{config.title}</div>
               <div className="aisw-meta">
                 <span className="aisw-subtitle">{config.subtitle}</span>
-                {isLoading && (
+                {/* {isLoading && (
                   <span className="aisw-typing-inline">
                     <span className="aisw-dot"/><span className="aisw-dot"/><span className="aisw-dot"/>
                     <span className="aisw-typing-text">Typing…</span>
                   </span>
-                )}
+                )} */}
               </div>
             </div>
-            <button className="aisw-icon" aria-label="Close chat"
-              onClick={() => { setIsOpen(false); stopStream(); onClose?.(); }}>
-              <X size={16} />
-            </button>
+            <div className="aisw-header-actions">
+              <button className="aisw-icon aisw-menu-btn" type="button"
+                ref={menuButtonRef}
+                aria-label="More actions"
+                aria-expanded={isMenuOpen}
+                onClick={() => setIsMenuOpen((prev) => !prev)}>
+                <MoreVertical size={16} />
+              </button>
+              {isMenuOpen && (
+                <div className="aisw-menu" ref={menuRef} role="menu">
+                  <button type="button" className="aisw-menu-item"
+                    onClick={handleDeleteConversation}>
+                    Delete conversation
+                  </button>
+                </div>
+              )}
+              {!isMobileView && (
+                <button className="aisw-icon aisw-expand-btn" type="button"
+                  aria-label={isExpanded ? "Collapse chat width" : "Expand chat width"}
+                  aria-pressed={isExpanded}
+                  onClick={() => setIsExpanded((prev) => !prev)}>
+                  {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+              )}
+              <button className="aisw-icon" aria-label="Close chat"
+                onClick={() => { setIsOpen(false); stopStream(); onClose?.(); }}>
+                <X size={16} />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}

@@ -61,6 +61,20 @@ function buildStyles(config) {
   background: ${c.surface}; border: 1px solid ${c.border}; border-radius: 24px;
   overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.12);
   display: flex; flex-direction: column;
+  transition: width 0.25s ease;
+}
+.aisw-panel--expanded {
+  width: 520px;
+  max-width: 94vw;
+}
+.aisw-panel--fullscreen {
+  width: 100%;
+  max-width: 100%;
+  min-width: 100%;
+  height: 100%;
+  min-height: 100%;
+  max-height: 100%;
+  border-radius: 0;
 }
 
 /* Header */
@@ -74,6 +88,37 @@ function buildStyles(config) {
 .aisw-typing-inline { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 11px; }
 .aisw-typing-bubble { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 12px; }
 .aisw-typing-text   { font-size: 11px; }
+
+/* Header helpers */
+.aisw-header-actions {
+  display: flex; align-items: center; gap: 6px; position: relative;
+}
+.aisw-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  background: ${c.surface};
+  border: 1px solid ${c.border};
+  border-radius: 12px;
+  padding: 4px 0;
+  box-shadow: 0 14px 32px rgba(0,0,0,0.18);
+  min-width: 180px;
+  z-index: 10;
+}
+.aisw-menu-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: ${c.text};
+  font-size: 13px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.aisw-menu-item:hover {
+  background: ${c.surfaceAlt};
+}
 
 /* Typing dots */
 .aisw-dot {
@@ -179,6 +224,7 @@ function buildStyles(config) {
   display: block; white-space: pre;
   font-family: "JetBrains Mono","Fira Code",ui-monospace,monospace;
   font-size: 12px; line-height: 1.65;
+  color: #e1e8ff;
 }
 
 /* highlight.js One Dark */
@@ -273,6 +319,35 @@ function buildStyles(config) {
   box-shadow: 0 10px 24px rgba(0,0,0,0.18); transition: transform 0.15s, box-shadow 0.15s;
 }
 .aisw-fab:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(0,0,0,0.22); }
+
+@media (max-width: 640px) {
+  .aisw-panel {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    min-height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    z-index: 9999;
+  }
+  .aisw-panel--expanded,
+  .aisw-panel--fullscreen {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    min-height: 100%;
+    max-height: 100%;
+  }
+  .aisw-expand-btn {
+    display: none;
+  }
+  .aisw-menu {
+    right: 8px;
+  }
+}
 
 /* Keyframes */
 @keyframes aisw-bounce {

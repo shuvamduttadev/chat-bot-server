@@ -38,7 +38,7 @@ import time
 import uuid
 import logging
 from pathlib import Path
-from typing import AsyncIterator, Dict, List, Optional
+from typing import AsyncIterator, Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Form, UploadFile, File, Request
@@ -174,6 +174,48 @@ def guess_mime(ext: str, original_name: str) -> str:
 # LLM context builder
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _clone_content(content: Any) -> Any:
+    if isinstance(content, list):
+        return content.copy()
+    return content
+
+
+def _merge_turn_content(existing: Any, new: Any) -> Any:
+    if existing is None:
+        return new
+    if new is None:
+        return existing
+    if isinstance(existing, list):
+        merged = existing.copy()
+        if isinstance(new, list):
+            merged.extend(new)
+        else:
+            merged.append(new)
+        return merged
+    if isinstance(new, list):
+        return [existing, *new]
+    existing_str = str(existing).strip()
+    new_str = str(new).strip()
+    if existing_str and new_str:
+        return f"{existing_str}\n{new_str}"
+    return existing_str or new_str
+
+
+def _sanitize_turns(turns: List[Dict]) -> List[Dict]:
+    sanitized: List[Dict] = []
+    for turn in turns:
+        role = turn.get("role", "user")
+        content = _clone_content(turn.get("content"))
+        if sanitized and sanitized[-1].get("role") == role:
+            sanitized[-1]["content"] = _merge_turn_content(
+                sanitized[-1].get("content"),
+                content,
+            )
+        else:
+            sanitized.append({"role": role, "content": content})
+    return sanitized
+
+
 def build_llm_messages(turns: List[Dict]) -> List[Dict]:
     """
     Convert stored history turns → OpenAI messages format.
@@ -189,7 +231,17 @@ def build_llm_messages(turns: List[Dict]) -> List[Dict]:
     - Base64 is generated ON DEMAND here, never stored in history.
     """
     messages: List[Dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    recent = turns[-CONTEXT_TURNS:]
+    sanitized = _sanitize_turns(turns)
+    start_idx = max(0, len(sanitized) - CONTEXT_TURNS)
+    if (
+        start_idx > 0
+        and start_idx < len(sanitized)
+        and sanitized[start_idx].get("role") == "assistant"
+    ):
+        start_idx = max(0, start_idx - 1)
+    recent = sanitized[start_idx:]
+
+    print(f"Building LLM messages from {(recent)} recent turns (context window {CONTEXT_TURNS})")
 
     for turn in recent:
         role = turn.get("role", "user")
