@@ -1,8 +1,33 @@
-# AI Support Agent (FastAPI)
+# AI Support Agent Backend
 
-## Setup
-1. Create `server/.env` from `server/.env.example` and add your `OPENAI_API_KEY`.
-2. Install deps:
+Opinionated FastAPI backend that streams SSE-based chat responses while keeping uploads and history lightweight. The project now follows a modular structure to make it easier to extend each layer (API, services, config) independently.
+
+## Layout
+
+```
+server/
+├── app/                  # FastAPI app package (router, services, core helpers)
+│   ├── api/              # Request routers (versioned)
+│   ├── services/         # Business logic (history, file handling, LLM context)
+│   ├── core/             # Configuration, logger, OpenAI client helpers
+│   ├── schemas/          # Pydantic models (expand as needed)
+│   └── tests/            # Unit tests targeting app internals
+├── history/              # Serializable chat history per session
+├── uploads/              # Files uploaded alongside chat turns
+├── scripts/              # Small utilities (history pruning, maintenance)
+├── tests/                # API-level smoke tests using FastAPI TestClient
+├── .env / .env.example   # Environment variables
+├── requirements.txt      # Runtime dependencies (used by Docker + CI)
+├── pyproject.toml        # Build metadata (mirrors requirements)
+├── Dockerfile / docker-compose.yml  # Containerized dev flow
+├── Makefile              # Aliases for running, testing, cleaning
+└── main.py               # Lightweight entrypoint (`uvicorn main:app` still works)
+```
+
+## Getting started
+
+1. Copy `.env.example` to `.env` and fill in credentials (OpenAI key, optional base URL, etc.).
+2. Install the dependencies:
 
 ```powershell
 python -m venv .venv
@@ -10,40 +35,38 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-3. Run the server:
+3. Run locally:
 
 ```powershell
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## Docs
-FastAPI automatically exposes docs at:
-- `http://localhost:8000/docs`
-- `http://localhost:8000/openapi.json`
+The root-level `main.py` still imports `app.main.app`, so the previous `uvicorn main:app` command continues to work as a compatibility shim.
 
-## Provider configuration
-The backend uses the OpenAI Python SDK and supports OpenAI-compatible endpoints:
+## API surface
 
-- `OPENAI_API_KEY` standard API key
-- `OPENAI_BASE_URL` optional base URL override (for compatible providers)
-- `OPENAI_DEFAULT_HEADERS` optional JSON object of headers
-- `OPENAI_TIMEOUT` request timeout in seconds
+| Path | Description |
+| ---- | ----------- |
+| `GET /` | Service health + version payload. |
+| `GET /api/health` | Production-ready health check (mirrors `/`). |
+| `POST /api/chat/stream` | Multipart chat + file upload streaming endpoint (SSE). |
+| `GET /api/history/{session_id}` | Stream history JSON for a session. |
+| `DELETE /api/history/{session_id}` | Clear cached history file. |
 
-Example:
-```
-OPENAI_BASE_URL=https://your-provider.example/v1
-OPENAI_DEFAULT_HEADERS={"Authorization":"Bearer YOUR_KEY"}
-```
+## Testing & maintenance
 
-## Endpoints
-- `GET /`
-- `GET /api/health`
-- `GET /api/chat/stream?message=...&session_id=...&app_id=...&model=...`
+- Run unit + API tests: `pytest`
+- Prune stale histories: `python scripts/cleanup_history.py --days 7`
 
-The chat endpoint streams Server-Sent Events (SSE). Each message is sent as:
+## Docker / Make targets
 
-```
-data: {"type":"delta","delta":"..."}
-```
+- `docker build -t ai-support .`
+- `docker compose up --build`
+- `make run` → starts `uvicorn app.main:app`
+- `make dev` → `uvicorn` with `--reload`
+- `make test` → `pytest`
 
-A final line of `data: [DONE]` indicates completion.
+## Notes
+
+- Uploads go to `uploads/` and history JSON files live in `history/` so the LLM context builder can replay and stream the last N turns while only loading attachments on demand.
+- Configuration defaults live in `app/core/config.py`, and helper services break the previous `main.py` logic into testable units.

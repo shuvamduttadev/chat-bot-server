@@ -1,0 +1,18 @@
+[project]
+name = "ai-support-agent"
+version = "0.1.0"
+description = "Lightweight FastAPI backend that streams SSE responses for AI support workloads."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+    "openai>=1.0.0",
+    "python-dotenv>=1.0.0",
+    "python-multipart>=0.0.22",
+    "httpx>=0.28.0",
+    "pytest>=7.3.0",
+]
+
+[build-system]
+requires = ["setuptools>=67.0"]
+build-backend = "setuptools.build_meta"
