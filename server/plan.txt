@@ -1,0 +1,54 @@
+chat_bots
+=================
+chat_bot_name
+chat_bot_tooltips
+welcome_message
+input_placeholder_text
+color_primary
+color_primaryDark
+color_accent 
+color_surface
+color_surfaceAlt
+color_border
+color_text
+color_muted
+font_size
+chat_height
+"remove_branding": false,
+hide_tooltips
+hide_feedback_button
+RTL_mode
+disable_auto_suggest_questions
+Autoopen_chat_window
+        - do not auto open
+        - always open autometiclayy after delay
+delay
+chat_icon_size 
+        - 48 * 48
+chat_button_icon
+user_icon
+agent_icon
+show_typing
+allow_file_upload
+allow_voice_to_text
+disbale_chat_bot
+"tone": "default",
+"language_proficiency": "default",
+"personality_traits": "default",
+"humor_level": "default",
+"emotional_expression": "default",
+"response_complexity": "default",
+"response_source": "own_content",
+"input_language": "default",
+"output_language": "default",
+ "deleted_at": null,
+ created_at
+ user_id
+ advanced_reasoning
+ agent_role
+ enable_copy_button
+ persona_instructions_prompt
+ no_answer_message
+ "hang_in_there_msg": "Hang in there! I'm thinking..",
+            "chatbot_siesta_msg": "Oops! The chat bot is taking a siesta. This usually happens when OpenAI is down! Please try again later.",
+            "chatbot_failed_moderation_msg": "Sorry, I can't assist with that request. Please ask another question or let me know how I can help in a different way.",

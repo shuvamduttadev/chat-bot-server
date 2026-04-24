@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Optional, List
+from sqlmodel import SQLModel, Field, Relationship
+from app.schemas.chatbot import Chatbot
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+
+    email: str = Field(index=True, unique=True, nullable=False)
+    hashed_password: str
+
+    full_name: Optional[str] = None
+
+    is_active: bool = Field(default=True)
+    is_verified: bool = Field(default=False)
+    is_superuser: bool = Field(default=False)
+
+    created_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
+    updated_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
+    deleted_at: Optional[datetime] = None
+
+    # Relationships
+    chatbots: List[Chatbot] = Relationship(back_populates="owner")

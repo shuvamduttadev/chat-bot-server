@@ -9,13 +9,13 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 
-from ...core.config import OPENAI_API_KEY, OPENAI_MODEL
-from ...core.logger import logger
-from ...core.openai_client import DEFAULT_HEADERS
-from ...services.context import build_llm_messages
-from ...services.files import persist_user_files
-from ...services.history import history_path, load_history, save_history
-from ...services.streaming import stream_chat
+from app.core.config import OPENAI_API_KEY, OPENAI_MODEL
+from app.core.logger import logger
+from app.core.openai_client import DEFAULT_HEADERS
+from app.services.context import build_llm_messages
+from app.services.files import persist_user_files
+from app.services.history import history_path, load_history, save_history
+from app.services.streaming import stream_chat
 
 router = APIRouter(prefix="/api")
 

@@ -40,6 +40,7 @@ TEXT_EXTS = {
     "txt", "csv",
 }
 
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 
 def _parse_allowed_origins(value: str) -> list[str]:
     fragments = [part.strip() for part in value.split(",") if part.strip()]
