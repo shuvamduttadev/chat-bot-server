@@ -46,10 +46,8 @@ import {
   Check as CheckIcon,
   Home,
   MessageSquare,
-  HelpCircle,
   ArrowRight,
   ArrowLeft,
-  Search,
   ChevronRight,
 } from "lucide-react";
 
@@ -345,9 +343,8 @@ export default function Widget({ config, onClose }) {
   }), [config.greeting]);
 
   const [isOpen,        setIsOpen]        = useState(false);
-  const [activeTab,     setActiveTab]     = useState("home"); // home | chat | help
+  const [activeTab,     setActiveTab]     = useState("home"); // home | messages | chat
   const [sessions,      setSessions]      = useState(() => loadStoredSessions());
-  const [homeSearch,    setHomeSearch]    = useState("");
   const [activeSessionId, setActiveSessionId] = useState(() => loadActiveSessionId());
   const [isLoading,     setIsLoading]     = useState(false);
   const [input,         setInput]         = useState("");
@@ -889,7 +886,7 @@ export default function Widget({ config, onClose }) {
         <div className={panelClassName} role="dialog" aria-live="polite">
 
           {/* Header */}
-          <div className={`aisw-header${activeTab === "home" ? " aisw-header--home" : ""}`}>
+          <div className={`aisw-header${activeTab !== "chat" ? " aisw-header--white" : ""}`}>
             <div className="aisw-header-left">
               {activeTab === "chat" && (
                 <button type="button" className="aisw-icon aisw-back-btn" onClick={() => setActiveTab("home")} aria-label="Back to home">
@@ -903,6 +900,9 @@ export default function Widget({ config, onClose }) {
                   <div className="aisw-logo-placeholder">Logo</div>
                 )
               ) : null}
+              {activeTab === "messages" && (
+                <div className="aisw-header-title">Messages</div>
+              )}
             </div>
             <div className="aisw-header-actions">
               {activeTab === "chat" && (
@@ -955,48 +955,36 @@ export default function Widget({ config, onClose }) {
                   </div>
                   <span className="aisw-card-icon" aria-hidden="true"><ArrowRight size={18} /></span>
                 </button>
-
-                <div className="aisw-card aisw-card--stack">
-                  <div className="aisw-search">
-                    <Search size={16} />
-                    <input
-                      className="aisw-search-input"
-                      type="text"
-                      value={homeSearch}
-                      onChange={(e) => setHomeSearch(e.target.value)}
-                      placeholder="Search for previous conversations"
-                      aria-label="Search conversations"
-                    />
-                  </div>
-
-                  <div className="aisw-session-list" role="list">
-                    {sessions
-                      .filter((id) => !homeSearch.trim() || id.toLowerCase().includes(homeSearch.trim().toLowerCase()))
-                      .slice(0, 20)
-                      .map((id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className="aisw-session-item"
-                          onClick={() => loadConversation(id)}
-                          role="listitem"
-                        >
-                          <div className="aisw-session-title">Conversation {id.slice(0, 8)}</div>
-                          <ChevronRight size={18} className="aisw-session-arrow" aria-hidden="true" />
-                        </button>
-                      ))}
-                    {sessions.length === 0 && (
-                      <div className="aisw-session-empty">No previous conversations yet.</div>
-                    )}
-                  </div>
-                </div>
               </div>
             )}
 
-            {activeTab === "help" && (
-              <div className="aisw-help">
-                <div className="aisw-help-title">Help</div>
-                <div className="aisw-help-text">Use Home to start a conversation or open an old one.</div>
+            {activeTab === "messages" && (
+              <div className="aisw-home">
+                <div className="aisw-message-list" role="list">
+                  {sessions.length > 0 ? (
+                    sessions.slice(0, 20).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="aisw-message-item"
+                        onClick={() => loadConversation(id)}
+                        role="listitem"
+                      >
+                        <div className="aisw-message-avatar">{id.slice(0, 1).toUpperCase()}</div>
+                        <div className="aisw-message-meta">
+                          <div className="aisw-message-title">Conversation {id.slice(0, 8)}</div>
+                          <div className="aisw-message-text">Tap to continue</div>
+                        </div>
+                        <div className="aisw-message-status">
+                          <span className="aisw-message-time">1h</span>
+                          <span className="aisw-message-dot" aria-hidden="true" />
+                        </div>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="aisw-session-empty">No conversations yet.</div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1126,7 +1114,7 @@ export default function Widget({ config, onClose }) {
           </div>
 
           {/* Bottom nav */}
-          {activeTab === "home" && (
+          {activeTab !== "chat" && (
             <div className="aisw-bottom-nav" role="tablist" aria-label="Navigation">
               <button
                 type="button"
@@ -1139,24 +1127,15 @@ export default function Widget({ config, onClose }) {
               </button>
               <button
                 type="button"
-                className={`aisw-nav-btn${activeTab === "chat" ? " is-active" : ""}`}
-                aria-pressed={activeTab === "chat"}
+                className={`aisw-nav-btn${activeTab === "messages" ? " is-active" : ""}`}
+                aria-pressed={activeTab === "messages"}
                 onClick={() => {
                   stopStream();
-                  setActiveTab("chat");
+                  setActiveTab("messages");
                 }}
               >
                 <MessageSquare size={18} />
                 <span>Messages</span>
-              </button>
-              <button
-                type="button"
-                className={`aisw-nav-btn${activeTab === "help" ? " is-active" : ""}`}
-                aria-pressed={activeTab === "help"}
-                onClick={() => { stopStream(); setActiveTab("help"); }}
-              >
-                <HelpCircle size={18} />
-                <span>Help</span>
               </button>
             </div>
           )}

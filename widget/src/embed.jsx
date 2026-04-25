@@ -82,8 +82,8 @@ function buildStyles(config) {
   background: ${c.accent}; padding: 18px 18px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
 }
-.aisw-header--home {
-  background: transparent;
+.aisw-header--white {
+  background: ${c.surface};
 }
 .aisw-header-left {
   display: flex;
@@ -108,6 +108,11 @@ function buildStyles(config) {
   color: ${c.primary};
   font-weight: 700;
   text-transform: uppercase;
+}
+.aisw-header-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: ${c.text};
 }
 .aisw-back-btn {
   display: inline-flex;
@@ -245,6 +250,45 @@ function buildStyles(config) {
   flex-shrink: 0;
 }
 
+.aisw-message-list { display: flex; flex-direction: column; gap: 10px; padding: 0 0 10px; }
+.aisw-message-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px;
+  border: 1px solid ${c.border};
+  border-radius: 18px;
+  background: ${c.surface};
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.aisw-message-item:hover {
+  transform: translateY(-1px);
+  border-color: ${c.primary};
+  box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+}
+.aisw-message-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: ${c.primary};
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.aisw-message-meta { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.aisw-message-title { font-size: 15px; font-weight: 700; color: ${c.text}; }
+.aisw-message-text { font-size: 13px; color: ${c.muted}; }
+.aisw-message-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.aisw-message-time { font-size: 12px; color: ${c.muted}; }
+.aisw-message-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+
 .aisw-search {
   display: flex;
   align-items: center;
@@ -323,9 +367,9 @@ function buildStyles(config) {
 }
 .aisw-nav-btn.is-active {
   color: ${c.primary};
-  background: ${c.surfaceAlt};
+  background: transparent;
 }
-.aisw-nav-btn:hover { background: ${c.surfaceAlt}; }
+.aisw-nav-btn:hover { background: transparent; }
 
 /* Bubbles */
 .aisw-bubble {
