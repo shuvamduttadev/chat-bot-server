@@ -159,6 +159,9 @@ function buildStyles(config) {
   gap: 8px;
   margin-top: 10px;
 }
+.aisw-bubble.assistant .aisw-bubble-actions {
+  justify-content: flex-start;
+}
 .aisw-bubble-action {
   width: 30px;
   height: 30px;

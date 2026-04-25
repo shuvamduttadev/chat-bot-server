@@ -781,38 +781,37 @@ export default function Widget({ config, onClose }) {
                       msg={msg}
                       isPending={isLoading && msg.id === pendingIdRef.current}
                     />
-                    <div className="aisw-bubble-actions" aria-label="Message actions">
-                      <button
-                        type="button"
-                        className="aisw-bubble-action aisw-bubble-action--copy"
-                        aria-label="Copy response"
-                        disabled={!!msg.streaming || !msg.text?.trim()}
-                        data-copied={msg.copied ? "true" : "false"}
-                        onClick={() => copyAssistantMessage(msg.id, msg.text)}
-                      >
-                        {msg.copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-                      </button>
-                      <button
-                        type="button"
-                        className="aisw-bubble-action"
-                        aria-label="Like response"
-                        aria-pressed={msg.feedback === "like"}
-                        disabled={!!msg.streaming || !msg.text?.trim()}
-                        onClick={() => setAssistantFeedback(msg.id, "like")}
-                      >
-                        <ThumbsUp size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="aisw-bubble-action"
-                        aria-label="Dislike response"
-                        aria-pressed={msg.feedback === "dislike"}
-                        disabled={!!msg.streaming || !msg.text?.trim()}
-                        onClick={() => setAssistantFeedback(msg.id, "dislike")}
-                      >
-                        <ThumbsDown size={16} />
-                      </button>
-                    </div>
+                    {msg.id !== "greeting" && !msg.streaming && msg.text?.trim() && (
+                      <div className="aisw-bubble-actions" aria-label="Message actions">
+                        <button
+                          type="button"
+                          className="aisw-bubble-action aisw-bubble-action--copy"
+                          aria-label="Copy response"
+                          data-copied={msg.copied ? "true" : "false"}
+                          onClick={() => copyAssistantMessage(msg.id, msg.text)}
+                        >
+                          {msg.copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="aisw-bubble-action"
+                          aria-label="Like response"
+                          aria-pressed={msg.feedback === "like"}
+                          onClick={() => setAssistantFeedback(msg.id, "like")}
+                        >
+                          <ThumbsUp size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="aisw-bubble-action"
+                          aria-label="Dislike response"
+                          aria-pressed={msg.feedback === "dislike"}
+                          onClick={() => setAssistantFeedback(msg.id, "dislike")}
+                        >
+                          <ThumbsDown size={16} />
+                        </button>
+                      </div>
+                    )}
                   </>
                 ) : (
                   msg.text && <span>{msg.text}</span>
