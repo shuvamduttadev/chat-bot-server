@@ -327,6 +327,7 @@ export default function Widget({ config, onClose }) {
   const pendingIdRef   = useRef(null);
   const abortRef       = useRef(null);   // AbortController for fetch stream
   const messagesRef    = useRef(null);
+  const prevMessagesRef = useRef([]);
   const textareaRef    = useRef(null);
   const fileInputRef   = useRef(null);
 
@@ -342,8 +343,26 @@ export default function Widget({ config, onClose }) {
   // ── Auto-scroll ────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (messagesRef.current)
+    const prevMessages = prevMessagesRef.current;
+    const lastMessage = messages[messages.length - 1];
+    const prevLastMessage = prevMessages[prevMessages.length - 1];
+
+    const shouldScroll = (() => {
+      if (!messagesRef.current) return false;
+      if (messages.length !== prevMessages.length) return true;
+      if (!lastMessage) return false;
+      if (!prevLastMessage) return true;
+      if (lastMessage.id !== prevLastMessage.id) return true;
+      if (lastMessage.streaming && lastMessage.text !== prevLastMessage.text) return true;
+      if (prevLastMessage.streaming && !lastMessage.streaming) return true;
+      return false;
+    })();
+
+    if (shouldScroll) {
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+    }
+
+    prevMessagesRef.current = messages;
   }, [messages]);
 
   // Abort fetch on unmount
