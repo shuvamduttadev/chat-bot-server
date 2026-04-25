@@ -48,6 +48,7 @@ import {
   MessageSquare,
   HelpCircle,
   ArrowRight,
+  ArrowLeft,
   Search,
   ChevronRight,
 } from "lucide-react";
@@ -888,12 +889,23 @@ export default function Widget({ config, onClose }) {
         <div className={panelClassName} role="dialog" aria-live="polite">
 
           {/* Header */}
-          <div className="aisw-header">
-            <div className="aisw-brand">{config.title}</div>
-            <div className="aisw-avatars" aria-hidden="true">
-              <span className="aisw-avatar aisw-avatar--a" />
-              <span className="aisw-avatar aisw-avatar--b" />
-              <span className="aisw-avatar aisw-avatar--c" />
+          <div className={`aisw-header${activeTab === "home" ? " aisw-header--home" : ""}`}>
+            <div className="aisw-header-left">
+              {activeTab === "chat" && (
+                <button type="button" className="aisw-back-btn" onClick={() => setActiveTab("home")}>
+                  <ArrowLeft size={16} />
+                  {config.title}
+                </button>
+              )}
+              {activeTab === "home" ? (
+                config.logo ? (
+                  <img src={config.logo} alt="Company logo" className="aisw-logo" />
+                ) : (
+                  <div className="aisw-logo-placeholder">Logo</div>
+                )
+              ) : (
+                <div className="aisw-brand">{config.title}</div>
+              )}
             </div>
             <div className="aisw-header-actions">
               {activeTab === "chat" && (
@@ -1122,38 +1134,40 @@ export default function Widget({ config, onClose }) {
           </div>
 
           {/* Bottom nav */}
-          <div className="aisw-bottom-nav" role="tablist" aria-label="Navigation">
-            <button
-              type="button"
-              className={`aisw-nav-btn${activeTab === "home" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "home"}
-              onClick={() => { stopStream(); setActiveTab("home"); }}
-            >
-              <Home size={18} />
-              <span>Home</span>
-            </button>
-            <button
-              type="button"
-              className={`aisw-nav-btn${activeTab === "chat" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "chat"}
-              onClick={() => {
-                if (activeSessionId) loadConversation(activeSessionId);
-                else setActiveTab("home");
-              }}
-            >
-              <MessageSquare size={18} />
-              <span>Messages</span>
-            </button>
-            <button
-              type="button"
-              className={`aisw-nav-btn${activeTab === "help" ? " is-active" : ""}`}
-              aria-pressed={activeTab === "help"}
-              onClick={() => { stopStream(); setActiveTab("help"); }}
-            >
-              <HelpCircle size={18} />
-              <span>Help</span>
-            </button>
-          </div>
+          {activeTab === "home" && (
+            <div className="aisw-bottom-nav" role="tablist" aria-label="Navigation">
+              <button
+                type="button"
+                className={`aisw-nav-btn${activeTab === "home" ? " is-active" : ""}`}
+                aria-pressed={activeTab === "home"}
+                onClick={() => { stopStream(); setActiveTab("home"); }}
+              >
+                <Home size={18} />
+                <span>Home</span>
+              </button>
+              <button
+                type="button"
+                className={`aisw-nav-btn${activeTab === "chat" ? " is-active" : ""}`}
+                aria-pressed={activeTab === "chat"}
+                onClick={() => {
+                  if (activeSessionId) loadConversation(activeSessionId);
+                  else setActiveTab("home");
+                }}
+              >
+                <MessageSquare size={18} />
+                <span>Messages</span>
+              </button>
+              <button
+                type="button"
+                className={`aisw-nav-btn${activeTab === "help" ? " is-active" : ""}`}
+                aria-pressed={activeTab === "help"}
+                onClick={() => { stopStream(); setActiveTab("help"); }}
+              >
+                <HelpCircle size={18} />
+                <span>Help</span>
+              </button>
+            </div>
+          )}
 
         </div>
       )}

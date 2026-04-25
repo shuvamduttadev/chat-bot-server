@@ -79,19 +79,51 @@ function buildStyles(config) {
 
 /* Header */
 .aisw-header {
-  background: ${c.accent}; padding: 16px 18px;
+  background: ${c.accent}; padding: 18px 18px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
 }
-.aisw-brand { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
-.aisw-avatars { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1; }
-.aisw-avatar {
-  width: 34px; height: 34px; border-radius: 999px;
-  border: 2px solid rgba(255,255,255,0.65);
-  box-shadow: 0 8px 16px rgba(0,0,0,0.10);
+.aisw-header--home {
+  background: transparent;
 }
-.aisw-avatar--a { background: linear-gradient(135deg, #3b82f6, #60a5fa); }
-.aisw-avatar--b { background: linear-gradient(135deg, #10b981, #34d399); }
-.aisw-avatar--c { background: linear-gradient(135deg, #f97316, #fb923c); }
+.aisw-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.aisw-brand { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.aisw-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  display: block;
+}
+.aisw-logo-placeholder {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: ${c.surfaceAlt};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: ${c.primary};
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.aisw-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: ${c.text};
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+.aisw-back-btn:hover {
+  opacity: 0.88;
+}
 .aisw-subtitle { color: ${c.muted}; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .aisw-typing-inline { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 11px; }
 .aisw-typing-bubble { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 12px; }
