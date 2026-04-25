@@ -83,14 +83,14 @@ https://github.com/highlightjs/highlight.js/issues/2277`),i=e,r=t),n===void 0&&(
 
 /* Panel */
 .aisw-panel {
-  width: 360px; max-width: 92vw; height: 620px; max-height: calc(100vh - 48px);
+  width: 420px; max-width: 92vw; height: 720px; max-height: calc(100vh - 48px);
   background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 24px;
   overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.12);
   display: flex; flex-direction: column;
   transition: width 0.25s ease;
 }
 .aisw-panel--expanded {
-  width: 520px;
+  width: 580px;
   max-width: 94vw;
 }
 .aisw-panel--fullscreen {
