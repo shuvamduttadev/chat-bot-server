@@ -44,27 +44,60 @@ import {
   ThumbsDown,
   Copy as CopyIcon,
   Check as CheckIcon,
+  Home,
+  MessageSquare,
+  HelpCircle,
+  ArrowRight,
+  Search,
+  ChevronRight,
 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Session ID — persisted in sessionStorage so page refresh keeps the session
+// Sessions — stored as an array of session_ids in localStorage
 // ─────────────────────────────────────────────────────────────────────────────
 
-function useSessionId() {
-  const ref = useRef(null);
-  if (!ref.current) {
-    const stored = sessionStorage.getItem("aisw_session");
-    if (stored) {
-      ref.current = stored;
-    } else {
-      const id = typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `sess-${Math.random().toString(36).slice(2, 10)}`;
-      sessionStorage.setItem("aisw_session", id);
-      ref.current = id;
-    }
+const SESSIONS_KEY = "aisw_sessions";
+const ACTIVE_SESSION_KEY = "aisw_active_session";
+
+function createSessionId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function loadStoredSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+  } catch (_) {
+    return [];
   }
-  return ref.current;
+}
+
+function saveStoredSessions(ids) {
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(ids));
+  } catch (_) {
+    // ignore
+  }
+}
+
+function loadActiveSessionId() {
+  try {
+    const id = localStorage.getItem(ACTIVE_SESSION_KEY);
+    return typeof id === "string" && id.trim() ? id : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function saveActiveSessionId(id) {
+  try {
+    if (id) localStorage.setItem(ACTIVE_SESSION_KEY, id);
+    else localStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch (_) {
+    // ignore
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -303,8 +336,6 @@ function emitWidgetEvent(type, detail) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function Widget({ config, onClose }) {
-  const sessionId = useSessionId();
-
   const greetingMessage = useMemo(() => ({
     id: "greeting",
     role: "assistant",
@@ -313,6 +344,10 @@ export default function Widget({ config, onClose }) {
   }), [config.greeting]);
 
   const [isOpen,        setIsOpen]        = useState(false);
+  const [activeTab,     setActiveTab]     = useState("home"); // home | chat | help
+  const [sessions,      setSessions]      = useState(() => loadStoredSessions());
+  const [homeSearch,    setHomeSearch]    = useState("");
+  const [activeSessionId, setActiveSessionId] = useState(() => loadActiveSessionId());
   const [isLoading,     setIsLoading]     = useState(false);
   const [input,         setInput]         = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);  // pending (not yet sent)
@@ -368,6 +403,13 @@ export default function Widget({ config, onClose }) {
   // Abort fetch on unmount
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // Refresh sessions when panel opens
+  useEffect(() => {
+    if (!isOpen) return;
+    setSessions(loadStoredSessions());
+    setActiveTab("home");
+  }, [isOpen]);
+
   // ── Copy-button delegation ─────────────────────────────────────────────────
 
   useEffect(() => {
@@ -387,7 +429,7 @@ export default function Widget({ config, onClose }) {
     };
     container.addEventListener("click", handle);
     return () => container.removeEventListener("click", handle);
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!isMenuOpen) return undefined;
@@ -425,11 +467,11 @@ export default function Widget({ config, onClose }) {
         return { ...m, feedback: nextFeedback };
       });
       if (found) {
-        emitWidgetEvent("aisw:feedback", { sessionId, messageId, feedback: nextFeedback });
+        emitWidgetEvent("aisw:feedback", { session_id: activeSessionId || "", messageId, feedback: nextFeedback });
       }
       return next;
     });
-  }, [sessionId]);
+  }, [activeSessionId]);
 
   const copyAssistantMessage = useCallback((messageId, text) => {
     const trimmed = String(text ?? "").trim();
@@ -439,14 +481,111 @@ export default function Widget({ config, onClose }) {
       setMessages((prev) => prev.map((m) => (
         m.id === messageId ? { ...m, copied: true } : m
       )));
-      emitWidgetEvent("aisw:copy", { sessionId, messageId, chars: trimmed.length });
+      emitWidgetEvent("aisw:copy", { session_id: activeSessionId || "", messageId, chars: trimmed.length });
       setTimeout(() => {
         setMessages((prev) => prev.map((m) => (
           m.id === messageId ? { ...m, copied: false } : m
         )));
       }, 1200);
     });
-  }, [sessionId]);
+  }, [activeSessionId]);
+
+  // ── Sessions helpers ──────────────────────────────────────────────────────
+
+  const rememberSession = useCallback((id) => {
+    if (!id) return;
+    setSessions((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)];
+      saveStoredSessions(next);
+      return next;
+    });
+    setActiveSessionId(id);
+    saveActiveSessionId(id);
+  }, []);
+
+  const forgetSession = useCallback((id) => {
+    setSessions((prev) => {
+      const next = prev.filter((x) => x !== id);
+      saveStoredSessions(next);
+      return next;
+    });
+    setActiveSessionId((curr) => {
+      if (curr !== id) return curr;
+      saveActiveSessionId("");
+      return "";
+    });
+  }, []);
+
+  const extractTurn = useCallback((turn) => {
+    const content = Array.isArray(turn?.content) ? turn.content : [];
+    const textParts = [];
+    const files = [];
+    for (const item of content) {
+      if (item?.type === "text" && typeof item.text === "string") textParts.push(item.text);
+      if (item?.type === "file_ref") {
+        files.push({
+          name: item.name || "file",
+          ext: item.ext || "",
+          size: item.size,
+          stored: item.stored,
+          mime: item.mime,
+        });
+      }
+    }
+    return { text: textParts.join("\n").trim(), files };
+  }, []);
+
+  const loadConversation = useCallback(async (sessionIdToLoad) => {
+    if (!sessionIdToLoad) return;
+    stopStream();
+    setIsMenuOpen(false);
+    setSelectedFiles([]);
+    setInput("");
+    setIsExpanded(false);
+
+    rememberSession(sessionIdToLoad);
+    setActiveTab("chat");
+    setIsLoading(true);
+
+    try {
+      const res = await fetch(`${endpointBase}/api/history/${encodeURIComponent(sessionIdToLoad)}`);
+      if (!res.ok) throw new Error(`Failed to load history (${res.status})`);
+      const payload = await res.json();
+      const turns = Array.isArray(payload?.turns) ? payload.turns : [];
+      const mapped = turns.map((t, idx) => {
+        const { text, files } = extractTurn(t);
+        const role = t?.role === "assistant" ? "assistant" : "user";
+        const ts = typeof t?.ts === "number" ? t.ts : idx;
+        const id = `${role}-${sessionIdToLoad}-${ts}-${idx}`;
+        const msg = { id, role, text, streaming: false };
+        if (role === "user" && files.length) msg.files = files;
+        return msg;
+      }).filter((m) => m.text || (m.role === "user" && m.files?.length));
+
+      setMessages(mapped.length ? mapped : [greetingMessage]);
+    } catch (err) {
+      setMessages([{
+        id: "load-error",
+        role: "assistant",
+        text: `Error loading conversation: ${err.message}`,
+        streaming: false,
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [endpointBase, extractTurn, greetingMessage, rememberSession]);
+
+  const startNewConversation = useCallback(() => {
+    stopStream();
+    setIsMenuOpen(false);
+    setSelectedFiles([]);
+    setInput("");
+    setIsExpanded(false);
+    const id = createSessionId();
+    rememberSession(id);
+    setMessages([greetingMessage]);
+    setActiveTab("chat");
+  }, [greetingMessage, rememberSession]);
 
   // ── Textarea auto-resize ───────────────────────────────────────────────────
 
@@ -540,11 +679,15 @@ export default function Widget({ config, onClose }) {
     setMessages([greetingMessage]);
     setIsExpanded(false);
     try {
-      await fetch(`${endpointBase}/api/history/${sessionId}`, { method: "DELETE" });
+      if (activeSessionId) {
+        await fetch(`${endpointBase}/api/history/${encodeURIComponent(activeSessionId)}`, { method: "DELETE" });
+        forgetSession(activeSessionId);
+      }
     } catch (err) {
       console.error("Failed to delete history", err);
     }
-  }, [endpointBase, greetingMessage, selectedFiles, sessionId]);
+    setActiveTab("home");
+  }, [activeSessionId, endpointBase, forgetSession, greetingMessage, selectedFiles]);
 
   // ── Send — the core function ───────────────────────────────────────────────
   //
@@ -556,6 +699,9 @@ export default function Widget({ config, onClose }) {
     const text     = input.trim();
     const hasFiles = selectedFiles.length > 0;
     if ((!text && !hasFiles) || isLoading) return;
+
+    const sid = activeSessionId || createSessionId();
+    if (!activeSessionId) rememberSession(sid);
 
     const filesToSend = [...selectedFiles];
     setInput("");
@@ -596,7 +742,7 @@ export default function Widget({ config, onClose }) {
     // ── Build multipart form ─────────────────────────────────────────────────
     const fd = new FormData();
     fd.append("message", text || "Please review the attached files and respond.");
-    fd.append("session_id", sessionId);
+    fd.append("session_id", sid);
     if (config.appId) fd.append("app_id", config.appId);
     filesToSend.forEach((item) => fd.append("files", item.file, item.name));
 
@@ -646,6 +792,9 @@ export default function Widget({ config, onClose }) {
           try { payload = JSON.parse(raw); } catch (_) { continue; }
 
           if (payload.type === "status") {
+            if (payload.session_id && typeof payload.session_id === "string") {
+              rememberSession(payload.session_id);
+            }
             // Server confirmed files were saved — replace pending chips with
             // confirmed file_refs that include the server-assigned stored name
             if (payload.files?.length && pendingFileId) {
@@ -726,7 +875,11 @@ export default function Widget({ config, onClose }) {
     <div className="aisw">
       {/* FAB */}
       {!isOpen && (
-        <button className="aisw-fab" onClick={() => setIsOpen(true)} aria-label="Open chat">
+        <button
+          className="aisw-fab"
+          onClick={() => { setIsOpen(true); setActiveTab("home"); }}
+          aria-label="Open chat"
+        >
           <MessagesSquare size={22} />
         </button>
       )}
@@ -736,41 +889,39 @@ export default function Widget({ config, onClose }) {
 
           {/* Header */}
           <div className="aisw-header">
-            <div>
-              <div className="aisw-title">{config.title}</div>
-              <div className="aisw-meta">
-                <span className="aisw-subtitle">{config.subtitle}</span>
-                {/* {isLoading && (
-                  <span className="aisw-typing-inline">
-                    <span className="aisw-dot"/><span className="aisw-dot"/><span className="aisw-dot"/>
-                    <span className="aisw-typing-text">Typing…</span>
-                  </span>
-                )} */}
-              </div>
+            <div className="aisw-brand">{config.title}</div>
+            <div className="aisw-avatars" aria-hidden="true">
+              <span className="aisw-avatar aisw-avatar--a" />
+              <span className="aisw-avatar aisw-avatar--b" />
+              <span className="aisw-avatar aisw-avatar--c" />
             </div>
             <div className="aisw-header-actions">
-              <button className="aisw-icon aisw-menu-btn" type="button"
-                ref={menuButtonRef}
-                aria-label="More actions"
-                aria-expanded={isMenuOpen}
-                onClick={() => setIsMenuOpen((prev) => !prev)}>
-                <MoreVertical size={16} />
-              </button>
-              {isMenuOpen && (
-                <div className="aisw-menu" ref={menuRef} role="menu">
-                  <button type="button" className="aisw-menu-item"
-                    onClick={handleDeleteConversation}>
-                    Delete conversation
+              {activeTab === "chat" && (
+                <>
+                  <button className="aisw-icon aisw-menu-btn" type="button"
+                    ref={menuButtonRef}
+                    aria-label="More actions"
+                    aria-expanded={isMenuOpen}
+                    onClick={() => setIsMenuOpen((prev) => !prev)}>
+                    <MoreVertical size={16} />
                   </button>
-                </div>
-              )}
-              {!isMobileView && (
-                <button className="aisw-icon aisw-expand-btn" type="button"
-                  aria-label={isExpanded ? "Collapse chat width" : "Expand chat width"}
-                  aria-pressed={isExpanded}
-                  onClick={() => setIsExpanded((prev) => !prev)}>
-                  {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
+                  {isMenuOpen && (
+                    <div className="aisw-menu" ref={menuRef} role="menu">
+                      <button type="button" className="aisw-menu-item"
+                        onClick={handleDeleteConversation}>
+                        Delete conversation
+                      </button>
+                    </div>
+                  )}
+                  {!isMobileView && (
+                    <button className="aisw-icon aisw-expand-btn" type="button"
+                      aria-label={isExpanded ? "Collapse chat width" : "Expand chat width"}
+                      aria-pressed={isExpanded}
+                      onClick={() => setIsExpanded((prev) => !prev)}>
+                      {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    </button>
+                  )}
+                </>
               )}
               <button className="aisw-icon" aria-label="Close chat"
                 onClick={() => { setIsOpen(false); stopStream(); onClose?.(); }}>
@@ -779,10 +930,78 @@ export default function Widget({ config, onClose }) {
             </div>
           </div>
 
-          {/* Messages */}
-          <div className="aisw-messages" ref={messagesRef}>
-            {messages.map((msg) => (
-              <div key={msg.id} className={`aisw-bubble ${msg.role}`}>
+          {/* Body */}
+          <div className="aisw-content">
+            {activeTab === "home" && (
+              <div className="aisw-home">
+                <div className="aisw-home-hero">
+                  <div className="aisw-home-title">Hi there</div>
+                  <div className="aisw-home-subtitle">Ask us a question to get started!</div>
+                </div>
+
+                <button type="button" className="aisw-card aisw-card--primary" onClick={startNewConversation}>
+                  <div className="aisw-card-text">
+                    <div className="aisw-card-title">Send us a message</div>
+                    <div className="aisw-card-subtitle">We typically reply quickly</div>
+                  </div>
+                  <span className="aisw-card-icon" aria-hidden="true"><ArrowRight size={18} /></span>
+                </button>
+
+                <div className="aisw-card aisw-card--stack">
+                  <div className="aisw-search">
+                    <Search size={16} />
+                    <input
+                      className="aisw-search-input"
+                      type="text"
+                      value={homeSearch}
+                      onChange={(e) => setHomeSearch(e.target.value)}
+                      placeholder="Search for previous conversations"
+                      aria-label="Search conversations"
+                    />
+                  </div>
+
+                  <div className="aisw-session-list" role="list">
+                    {sessions
+                      .filter((id) => !homeSearch.trim() || id.toLowerCase().includes(homeSearch.trim().toLowerCase()))
+                      .slice(0, 20)
+                      .map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className="aisw-session-item"
+                          onClick={() => loadConversation(id)}
+                          role="listitem"
+                        >
+                          <div className="aisw-session-title">Conversation {id.slice(0, 8)}</div>
+                          <ChevronRight size={18} className="aisw-session-arrow" aria-hidden="true" />
+                        </button>
+                      ))}
+                    {sessions.length === 0 && (
+                      <div className="aisw-session-empty">No previous conversations yet.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "help" && (
+              <div className="aisw-help">
+                <div className="aisw-help-title">Help</div>
+                <div className="aisw-help-text">Use Home to start a conversation or open an old one.</div>
+              </div>
+            )}
+
+            {activeTab === "chat" && (
+              <div className="aisw-chat">
+                <div className="aisw-chat-meta">
+                  <div className="aisw-chat-title">{config.subtitle}</div>
+                  {activeSessionId && <div className="aisw-chat-session">Session {activeSessionId.slice(0, 12)}</div>}
+                </div>
+
+                {/* Messages */}
+                <div className="aisw-messages" ref={messagesRef}>
+                  {messages.map((msg) => (
+                    <div key={msg.id} className={`aisw-bubble ${msg.role}`}>
 
                 {/* File chips inside user bubble */}
                 {msg.files?.length > 0 && (
@@ -835,13 +1054,13 @@ export default function Widget({ config, onClose }) {
                 ) : (
                   msg.text && <span>{msg.text}</span>
                 )}
-              </div>
-            ))}
-          </div>
+                    </div>
+                  ))}
+                </div>
 
-          {/* Input */}
-          <div className="aisw-input">
-            <div className="aisw-input-shell">
+                {/* Input */}
+                <div className="aisw-input">
+                  <div className="aisw-input-shell">
 
               {/* Pending file previews inside input box */}
               {selectedFiles.length > 0 && (
@@ -896,7 +1115,44 @@ export default function Widget({ config, onClose }) {
                   </button>
                 </div>
               </div>
-            </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom nav */}
+          <div className="aisw-bottom-nav" role="tablist" aria-label="Navigation">
+            <button
+              type="button"
+              className={`aisw-nav-btn${activeTab === "home" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "home"}
+              onClick={() => { stopStream(); setActiveTab("home"); }}
+            >
+              <Home size={18} />
+              <span>Home</span>
+            </button>
+            <button
+              type="button"
+              className={`aisw-nav-btn${activeTab === "chat" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "chat"}
+              onClick={() => {
+                if (activeSessionId) loadConversation(activeSessionId);
+                else setActiveTab("home");
+              }}
+            >
+              <MessageSquare size={18} />
+              <span>Messages</span>
+            </button>
+            <button
+              type="button"
+              className={`aisw-nav-btn${activeTab === "help" ? " is-active" : ""}`}
+              aria-pressed={activeTab === "help"}
+              onClick={() => { stopStream(); setActiveTab("help"); }}
+            >
+              <HelpCircle size={18} />
+              <span>Help</span>
+            </button>
           </div>
 
         </div>

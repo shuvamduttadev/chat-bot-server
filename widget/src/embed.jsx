@@ -82,8 +82,16 @@ function buildStyles(config) {
   background: ${c.accent}; padding: 16px 18px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
 }
-.aisw-title { font-weight: 700; font-size: 18px; }
-.aisw-meta  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aisw-brand { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.aisw-avatars { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1; }
+.aisw-avatar {
+  width: 34px; height: 34px; border-radius: 999px;
+  border: 2px solid rgba(255,255,255,0.65);
+  box-shadow: 0 8px 16px rgba(0,0,0,0.10);
+}
+.aisw-avatar--a { background: linear-gradient(135deg, #3b82f6, #60a5fa); }
+.aisw-avatar--b { background: linear-gradient(135deg, #10b981, #34d399); }
+.aisw-avatar--c { background: linear-gradient(135deg, #f97316, #fb923c); }
 .aisw-subtitle { color: ${c.muted}; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .aisw-typing-inline { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 11px; }
 .aisw-typing-bubble { display: inline-flex; align-items: center; gap: 4px; color: ${c.muted}; font-size: 12px; }
@@ -134,6 +142,159 @@ function buildStyles(config) {
   display: flex; flex-direction: column; gap: 10px; background: ${c.surface};
 }
 
+/* Content */
+.aisw-content {
+  flex: 1;
+  overflow: hidden;
+  background: ${c.surface};
+  display: flex;
+  flex-direction: column;
+}
+
+/* Home */
+.aisw-home {
+  padding: 20px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  overflow-y: auto;
+}
+.aisw-home-hero {
+  padding: 6px 4px 2px;
+}
+.aisw-home-title {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.05;
+  color: ${c.text};
+}
+.aisw-home-subtitle {
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: ${c.text};
+}
+
+.aisw-card {
+  border: 1px solid ${c.border};
+  background: ${c.surface};
+  border-radius: 14px;
+  padding: 14px 14px;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aisw-card--stack {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.aisw-card--primary {
+  background: #fff;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.aisw-card--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px rgba(0,0,0,0.09);
+}
+.aisw-card-text { display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.aisw-card-title { font-size: 15px; font-weight: 700; color: ${c.text}; }
+.aisw-card-subtitle { font-size: 13px; color: ${c.muted}; }
+.aisw-card-icon {
+  width: 34px; height: 34px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: ${c.surfaceAlt};
+  color: ${c.primary};
+  flex-shrink: 0;
+}
+
+.aisw-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid ${c.border};
+  background: ${c.surfaceAlt};
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: ${c.muted};
+  width: 100%;
+}
+.aisw-search-input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  font-size: 14px;
+  color: ${c.text};
+}
+
+.aisw-session-list { margin-top: 10px; display: flex; flex-direction: column; }
+.aisw-session-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 2px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: ${c.text};
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+.aisw-session-item:hover { background: ${c.surfaceAlt}; }
+.aisw-session-title { font-size: 13px; font-weight: 600; text-align: left; }
+.aisw-session-arrow { color: ${c.primary}; }
+.aisw-session-empty { padding: 10px 2px; font-size: 13px; color: ${c.muted}; }
+
+/* Help */
+.aisw-help { padding: 20px 18px; flex: 1; overflow-y: auto; }
+.aisw-help-title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+.aisw-help-text { font-size: 14px; color: ${c.muted}; }
+
+/* Chat meta */
+.aisw-chat { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.aisw-chat-meta { padding: 12px 16px 0; }
+.aisw-chat-title { font-size: 12px; color: ${c.muted}; text-transform: uppercase; letter-spacing: 0.08em; }
+.aisw-chat-session { margin-top: 4px; font-size: 12px; color: ${c.muted}; }
+
+/* Bottom nav */
+.aisw-bottom-nav {
+  border-top: 1px solid ${c.border};
+  background: ${c.surface};
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.aisw-nav-btn {
+  border: none;
+  background: transparent;
+  color: ${c.muted};
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 12px;
+  transition: background 0.15s, color 0.15s;
+}
+.aisw-nav-btn.is-active {
+  color: ${c.primary};
+  background: ${c.surfaceAlt};
+}
+.aisw-nav-btn:hover { background: ${c.surfaceAlt}; }
+
 /* Bubbles */
 .aisw-bubble {
   padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5;
@@ -154,10 +315,11 @@ function buildStyles(config) {
 
 .aisw-bubble-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
+  padding-left: 2px;
 }
 .aisw-bubble.assistant .aisw-bubble-actions {
   justify-content: flex-start;
