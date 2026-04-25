@@ -892,9 +892,8 @@ export default function Widget({ config, onClose }) {
           <div className={`aisw-header${activeTab === "home" ? " aisw-header--home" : ""}`}>
             <div className="aisw-header-left">
               {activeTab === "chat" && (
-                <button type="button" className="aisw-back-btn" onClick={() => setActiveTab("home")}>
+                <button type="button" className="aisw-icon aisw-back-btn" onClick={() => setActiveTab("home")} aria-label="Back to home">
                   <ArrowLeft size={16} />
-                  {config.title}
                 </button>
               )}
               {activeTab === "home" ? (
@@ -903,9 +902,7 @@ export default function Widget({ config, onClose }) {
                 ) : (
                   <div className="aisw-logo-placeholder">Logo</div>
                 )
-              ) : (
-                <div className="aisw-brand">{config.title}</div>
-              )}
+              ) : null}
             </div>
             <div className="aisw-header-actions">
               {activeTab === "chat" && (
@@ -1005,11 +1002,6 @@ export default function Widget({ config, onClose }) {
 
             {activeTab === "chat" && (
               <div className="aisw-chat">
-                <div className="aisw-chat-meta">
-                  <div className="aisw-chat-title">{config.subtitle}</div>
-                  {activeSessionId && <div className="aisw-chat-session">Session {activeSessionId.slice(0, 12)}</div>}
-                </div>
-
                 {/* Messages */}
                 <div className="aisw-messages" ref={messagesRef}>
                   {messages.map((msg) => (
@@ -1150,8 +1142,8 @@ export default function Widget({ config, onClose }) {
                 className={`aisw-nav-btn${activeTab === "chat" ? " is-active" : ""}`}
                 aria-pressed={activeTab === "chat"}
                 onClick={() => {
-                  if (activeSessionId) loadConversation(activeSessionId);
-                  else setActiveTab("home");
+                  stopStream();
+                  setActiveTab("chat");
                 }}
               >
                 <MessageSquare size={18} />

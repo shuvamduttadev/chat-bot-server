@@ -542,6 +542,15 @@ function buildStyles(config) {
 }
 .aisw-icon:hover:not(:disabled) { background: #e4e6ea; }
 .aisw-icon:disabled { opacity: 0.5; cursor: not-allowed; }
+.aisw-back-btn {
+  width: 34px; height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: #f1f3f6;
+  color: #6b7280;
+}
+.aisw-back-btn:hover { background: #e4e6ea; }
 .aisw-send-btn { background: ${c.primary}; color: #fff; }
 .aisw-send-btn:hover:not(:disabled) { background: ${c.primaryDark}; }
 
