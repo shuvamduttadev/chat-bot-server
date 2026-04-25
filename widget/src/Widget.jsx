@@ -28,76 +28,29 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import DOMPurify from "dompurify";
-import { marked, Renderer } from "marked";
-import hljs from "highlight.js/lib/common";
 import {
-  Send,
-  Mic,
-  Paperclip,
-  X,
   MessagesSquare,
-  MoreVertical,
-  Maximize2,
-  Minimize2,
-  ThumbsUp,
-  ThumbsDown,
-  Copy as CopyIcon,
-  Check as CheckIcon,
   Home,
   MessageSquare,
-  ArrowRight,
-  ArrowLeft,
-  ChevronRight,
 } from "lucide-react";
+import {
+  createSessionId,
+  DEFAULT_GREETING,
+  formatBytes,
+  loadStoredSessions,
+  saveStoredSessions,
+  loadActiveSessionId,
+  saveActiveSessionId,
+  copyText,
+  emitWidgetEvent,
+  renderMarkdown,
+  splitStreamingText,
+} from "./utils/chatHelpers";
+import WidgetHeader from "./components/WidgetHeader";
+import HomePanel from "./components/HomePanel";
+import MessageListPanel from "./components/MessageListPanel";
+import ChatPanel from "./components/ChatPanel";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sessions — stored as an array of session_ids in localStorage
-// ─────────────────────────────────────────────────────────────────────────────
-
-const SESSIONS_KEY = "aisw_sessions";
-const ACTIVE_SESSION_KEY = "aisw_active_session";
-
-function createSessionId() {
-  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
-  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function loadStoredSessions() {
-  try {
-    const raw = localStorage.getItem(SESSIONS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function saveStoredSessions(ids) {
-  try {
-    localStorage.setItem(SESSIONS_KEY, JSON.stringify(ids));
-  } catch (_) {
-    // ignore
-  }
-}
-
-function loadActiveSessionId() {
-  try {
-    const id = localStorage.getItem(ACTIVE_SESSION_KEY);
-    return typeof id === "string" && id.trim() ? id : "";
-  } catch (_) {
-    return "";
-  }
-}
-
-function saveActiveSessionId(id) {
-  try {
-    if (id) localStorage.setItem(ACTIVE_SESSION_KEY, id);
-    else localStorage.removeItem(ACTIVE_SESSION_KEY);
-  } catch (_) {
-    // ignore
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Icons
@@ -112,223 +65,10 @@ const TICK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none">
   <polyline points="20 6 9 17 4 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
-function escapeAttr(value) {
-  const text = String(value ?? "");
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Marked — renderer passed as LOCAL option, never via marked.use()
-// ─────────────────────────────────────────────────────────────────────────────
-
-const RENDERER = new Renderer();
-
-RENDERER.code = function (token) {
-  const rawText = typeof token === "object" ? String(token.text ?? "") : String(token ?? "");
-  const rawLang = typeof token === "object" ? String(token.lang ?? "") : "";
-  const safeLang = rawLang.split(/\s/)[0].replace(/[^a-z0-9_+.-]/gi, "");
-
-  let highlighted, language;
-  if (safeLang && hljs.getLanguage(safeLang)) {
-    highlighted = hljs.highlight(rawText, { language: safeLang, ignoreIllegals: true }).value;
-    language = safeLang;
-  } else {
-    const auto = hljs.highlightAuto(rawText);
-    highlighted = auto.value;
-    language = auto.language || "text";
-  }
-  const label = (language || "text").replace(/[^a-z0-9_+.-]/gi, "");
-  const copyAttr = escapeAttr(rawText);
-  return `<div class="aisw-codeblock" data-language="${label}">
-  <div class="aisw-codebar"><span class="aisw-codelang">${label}</span>
-    <button class="aisw-copy" type="button" aria-label="Copy code" data-copy-text="${copyAttr}">${COPY_ICON}</button>
-  </div>
-  <pre><code class="hljs language-${label}">${highlighted}</code></pre>
-</div>`;
-};
-
-RENDERER.link = function (token) {
-  const href    = String(token?.href ?? "");
-  const title   = token?.title ? ` title="${token.title}"` : "";
-  const content = this.parser ? this.parser.parseInline(token?.tokens ?? []) : (token?.text ?? "");
-  return `<a href="${href}" target="_blank" rel="noopener noreferrer"${title}>${content}</a>`;
-};
-
-RENDERER.table = function (token) {
-  const inline = (cell) =>
-    this.parser ? this.parser.parseInline(cell.tokens ?? []) : (cell.text ?? "");
-  const ths = (token.header ?? [])
-    .map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</th>`)
-    .join("");
-  const trs = (token.rows ?? [])
-    .map((row) =>
-      "<tr>" + row.map((c) =>
-        `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${inline(c)}</td>`
-      ).join("") + "</tr>"
-    ).join("");
-  return `<div class="aisw-table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
-};
-
-const MARKED_OPTS = { renderer: RENDERER, gfm: true, breaks: false, pedantic: false };
-
-function renderMarkdown(text) {
-  const raw = marked.parse(String(text ?? ""), MARKED_OPTS);
-  return DOMPurify.sanitize(raw, { ADD_ATTR: ["data-language", "target", "rel", "style", "data-copy-text"] });
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// splitStreamingText — live markdown rendering during streaming
-//
-// Returns { safe, unsafe }:
-//   safe   = fully terminated markdown blocks → parse as HTML
-//   unsafe = trailing incomplete block        → render as plain text
-// ─────────────────────────────────────────────────────────────────────────────
-
-function splitStreamingText(text) {
-  const lines = text.split("\n");
-
-  // Rule 1: unclosed code fence (odd ``` count)
-  const fenceCount = (text.match(/^```/gm) || []).length;
-  if (fenceCount % 2 !== 0) {
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].startsWith("```")) {
-        return { safe: lines.slice(0, i).join("\n"), unsafe: lines.slice(i).join("\n") };
-      }
-    }
-    return { safe: "", unsafe: text };
-  }
-
-  // Rule 2: active table (pipe lines at end not followed by blank line)
-  let tableStartLine = -1;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const trimmed = lines[i].trim();
-    if (trimmed === "") break;
-    if (trimmed.startsWith("|") || trimmed.match(/^[-:| ]+$/)) {
-      tableStartLine = i;
-    } else {
-      break;
-    }
-  }
-  if (tableStartLine > 0) {
-    return {
-      safe:   lines.slice(0, tableStartLine).join("\n"),
-      unsafe: lines.slice(tableStartLine).join("\n"),
-    };
-  }
-
-  return { safe: text, unsafe: "" };
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Misc utils
 // ─────────────────────────────────────────────────────────────────────────────
-
-const DEFAULT_GREETING = "Hello! How can I help you today?";
-
-function formatBytes(bytes) {
-  if (!bytes && bytes !== 0) return "";
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes, i = 0;
-  while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-  return `${size.toFixed(size >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
-
-// ─────────────────────────────────────────────────────────────────────────────
-// FileChip — renders a single file attachment in the chat bubble
-// ─────────────────────────────────────────────────────────────────────────────
-
-function FileChip({ file }) {
-  const isImage = IMAGE_EXTS.has((file.ext || "").toLowerCase());
-  return (
-    <div className="aisw-attach-chip">
-      {isImage && file.previewUrl ? (
-        <img src={file.previewUrl} alt={file.name} className="aisw-attach-img" />
-      ) : (
-        <div className="aisw-attach-icon">{(file.ext || "file").toUpperCase()}</div>
-      )}
-      <div className="aisw-attach-info">
-        <span className="aisw-attach-name">{file.name}</span>
-        {file.size != null && (
-          <span className="aisw-attach-size">{formatBytes(file.size)}</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// AssistantBubble — live streaming markdown render
-// ─────────────────────────────────────────────────────────────────────────────
-
-const AssistantBubble = React.memo(function AssistantBubble({ msg, isPending }) {
-  if (isPending && !msg.text?.trim()) {
-    return (
-      <div className="aisw-typing-bubble">
-        <span className="aisw-dot"/><span className="aisw-dot"/><span className="aisw-dot"/>
-        <span className="aisw-typing-text">Typing…</span>
-      </div>
-    );
-  }
-
-  // Stream finished — one clean full parse
-  if (!msg.streaming) {
-    return (
-      <div className="aisw-markdown"
-        dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text || "") }}
-      />
-    );
-  }
-
-  // Streaming — split safe/unsafe
-  const { safe, unsafe } = splitStreamingText(msg.text || "");
-  return (
-    <div className="aisw-markdown">
-      {safe  && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(safe) }} />}
-      {unsafe && <span className="aisw-streaming-tail">{unsafe}</span>}
-    </div>
-  );
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Clipboard helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-function execCommandCopy(text) {
-  const el = Object.assign(document.createElement("textarea"), { value: text });
-  el.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0";
-  document.body.appendChild(el);
-  el.focus(); el.select();
-  try { document.execCommand("copy"); } catch (_) {}
-  document.body.removeChild(el);
-}
-
-function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(text).catch(() => execCommandCopy(text));
-  }
-  execCommandCopy(text);
-  return Promise.resolve();
-}
-
-function emitWidgetEvent(type, detail) {
-  try {
-    window.dispatchEvent(new CustomEvent(type, { detail }));
-  } catch (_) {
-    // ignore
-  }
-  try {
-    document.dispatchEvent(new CustomEvent(type, { detail }));
-  } catch (_) {
-    // ignore
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Widget
@@ -861,6 +601,12 @@ export default function Widget({ config, onClose }) {
 
   const canSend = !isLoading && (input.trim().length > 0 || selectedFiles.length > 0);
 
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+    stopStream();
+    onClose?.();
+  }, [onClose]);
+
   const panelClassName = [
     "aisw-panel",
     isExpanded ? "aisw-panel--expanded" : "",
@@ -886,230 +632,52 @@ export default function Widget({ config, onClose }) {
         <div className={panelClassName} role="dialog" aria-live="polite">
 
           {/* Header */}
-          <div className={`aisw-header${activeTab !== "chat" ? " aisw-header--white" : ""}`}>
-            <div className="aisw-header-left">
-              {activeTab === "chat" && (
-                <button type="button" className="aisw-icon aisw-back-btn" onClick={() => setActiveTab("home")} aria-label="Back to home">
-                  <ArrowLeft size={16} />
-                </button>
-              )}
-              {activeTab === "home" ? (
-                config.logo ? (
-                  <img src={config.logo} alt="Company logo" className="aisw-logo" />
-                ) : (
-                  <div className="aisw-logo-placeholder">Logo</div>
-                )
-              ) : null}
-              {activeTab === "messages" && (
-                <div className="aisw-header-title">Messages</div>
-              )}
-            </div>
-            <div className="aisw-header-actions">
-              {activeTab === "chat" && (
-                <>
-                  <button className="aisw-icon aisw-menu-btn" type="button"
-                    ref={menuButtonRef}
-                    aria-label="More actions"
-                    aria-expanded={isMenuOpen}
-                    onClick={() => setIsMenuOpen((prev) => !prev)}>
-                    <MoreVertical size={16} />
-                  </button>
-                  {isMenuOpen && (
-                    <div className="aisw-menu" ref={menuRef} role="menu">
-                      <button type="button" className="aisw-menu-item"
-                        onClick={handleDeleteConversation}>
-                        Delete conversation
-                      </button>
-                    </div>
-                  )}
-                  {!isMobileView && (
-                    <button className="aisw-icon aisw-expand-btn" type="button"
-                      aria-label={isExpanded ? "Collapse chat width" : "Expand chat width"}
-                      aria-pressed={isExpanded}
-                      onClick={() => setIsExpanded((prev) => !prev)}>
-                      {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                    </button>
-                  )}
-                </>
-              )}
-              <button className="aisw-icon" aria-label="Close chat"
-                onClick={() => { setIsOpen(false); stopStream(); onClose?.(); }}>
-                <X size={16} />
-              </button>
-            </div>
-          </div>
+          <WidgetHeader
+            activeTab={activeTab}
+            config={config}
+            isMenuOpen={isMenuOpen}
+            menuButtonRef={menuButtonRef}
+            menuRef={menuRef}
+            setIsMenuOpen={setIsMenuOpen}
+            handleDeleteConversation={handleDeleteConversation}
+            isMobileView={isMobileView}
+            isExpanded={isExpanded}
+            setIsExpanded={setIsExpanded}
+            handleClose={handleClose}
+            setActiveTab={setActiveTab}
+          />
 
           {/* Body */}
           <div className="aisw-content">
             {activeTab === "home" && (
-              <div className="aisw-home">
-                <div className="aisw-home-hero">
-                  <div className="aisw-home-title">Hi there</div>
-                  <div className="aisw-home-subtitle">Ask us a question to get started!</div>
-                </div>
-
-                <button type="button" className="aisw-card aisw-card--primary" onClick={startNewConversation}>
-                  <div className="aisw-card-text">
-                    <div className="aisw-card-title">Send us a message</div>
-                    <div className="aisw-card-subtitle">We typically reply quickly</div>
-                  </div>
-                  <span className="aisw-card-icon" aria-hidden="true"><ArrowRight size={18} /></span>
-                </button>
-              </div>
+              <HomePanel onStartNewConversation={startNewConversation} />
             )}
 
             {activeTab === "messages" && (
-              <div className="aisw-home">
-                <div className="aisw-message-list" role="list">
-                  {sessions.length > 0 ? (
-                    sessions.slice(0, 20).map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="aisw-message-item"
-                        onClick={() => loadConversation(id)}
-                        role="listitem"
-                      >
-                        <div className="aisw-message-avatar">{id.slice(0, 1).toUpperCase()}</div>
-                        <div className="aisw-message-meta">
-                          <div className="aisw-message-title">Conversation {id.slice(0, 8)}</div>
-                          <div className="aisw-message-text">Tap to continue</div>
-                        </div>
-                        <div className="aisw-message-status">
-                          <span className="aisw-message-time">1h</span>
-                          <span className="aisw-message-dot" aria-hidden="true" />
-                        </div>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="aisw-session-empty">No conversations yet.</div>
-                  )}
-                </div>
-              </div>
+              <MessageListPanel sessions={sessions} loadConversation={loadConversation} />
             )}
 
             {activeTab === "chat" && (
-              <div className="aisw-chat">
-                {/* Messages */}
-                <div className="aisw-messages" ref={messagesRef}>
-                  {messages.map((msg) => (
-                    <div key={msg.id} className={`aisw-bubble ${msg.role}`}>
-
-                {/* File chips inside user bubble */}
-                {msg.files?.length > 0 && (
-                  <div className={`aisw-file-chips${msg.text ? " aisw-file-chips--with-text" : ""}`}>
-                    {msg.files.map((f, i) => (
-                      <FileChip key={`${msg.id}-${i}`} file={f} />
-                    ))}
-                  </div>
-                )}
-
-                {/* Text content */}
-                {msg.role === "assistant" ? (
-                  <>
-                    <AssistantBubble
-                      msg={msg}
-                      isPending={isLoading && msg.id === pendingIdRef.current}
-                    />
-                    {msg.id !== "greeting" && !msg.streaming && msg.text?.trim() && (
-                      <div className="aisw-bubble-actions" aria-label="Message actions">
-                        <button
-                          type="button"
-                          className="aisw-bubble-action aisw-bubble-action--copy"
-                          aria-label="Copy response"
-                          data-copied={msg.copied ? "true" : "false"}
-                          onClick={() => copyAssistantMessage(msg.id, msg.text)}
-                        >
-                          {msg.copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="aisw-bubble-action"
-                          aria-label="Like response"
-                          aria-pressed={msg.feedback === "like"}
-                          onClick={() => setAssistantFeedback(msg.id, "like")}
-                        >
-                          <ThumbsUp size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="aisw-bubble-action"
-                          aria-label="Dislike response"
-                          aria-pressed={msg.feedback === "dislike"}
-                          onClick={() => setAssistantFeedback(msg.id, "dislike")}
-                        >
-                          <ThumbsDown size={16} />
-                        </button>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  msg.text && <span>{msg.text}</span>
-                )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Input */}
-                <div className="aisw-input">
-                  <div className="aisw-input-shell">
-
-              {/* Pending file previews inside input box */}
-              {selectedFiles.length > 0 && (
-                <div className="aisw-attachments">
-                  {selectedFiles.map((item) => (
-                    <div key={item.id} className="aisw-attachment">
-                      {item.previewUrl ? (
-                        <img src={item.previewUrl} alt={item.name} className="aisw-attachment-thumb" />
-                      ) : (
-                        <div className="aisw-attachment-icon">{item.ext?.toUpperCase() || "FILE"}</div>
-                      )}
-                      <div className="aisw-attachment-meta">
-                        <div className="aisw-attachment-name">{item.name}</div>
-                        <div className="aisw-attachment-size">{formatBytes(item.size)}</div>
-                      </div>
-                      <button type="button" className="aisw-attachment-remove"
-                        onClick={() => removeSelectedFile(item.id)}
-                        aria-label={`Remove ${item.name}`}>
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <textarea ref={textareaRef} className="aisw-textarea" rows={1}
-                placeholder="Message…" value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                disabled={isLoading}
+              <ChatPanel
+                messages={messages}
+                messagesRef={messagesRef}
+                selectedFiles={selectedFiles}
+                handleFilesSelected={handleFilesSelected}
+                removeSelectedFile={removeSelectedFile}
+                textareaRef={textareaRef}
+                fileInputRef={fileInputRef}
+                input={input}
+                setInput={setInput}
+                handleKeyDown={handleKeyDown}
+                openFilePicker={openFilePicker}
+                isLoading={isLoading}
+                canSend={canSend}
+                handleSend={handleSend}
+                copyAssistantMessage={copyAssistantMessage}
+                setAssistantFeedback={setAssistantFeedback}
+                pendingId={pendingIdRef.current}
+                formatBytes={formatBytes}
               />
-
-              <div className="aisw-input-row">
-                <div className="aisw-tools"><span className="aisw-tool-spacer" /></div>
-                <div className="aisw-actions">
-                  <input ref={fileInputRef} type="file" multiple className="aisw-file-input"
-                    accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                    onChange={handleFilesSelected} disabled={isLoading} />
-                  <button className="aisw-icon" type="button" aria-label="Attach file"
-                    onClick={openFilePicker} disabled={isLoading}>
-                    <Paperclip size={15} />
-                  </button>
-                  <button className="aisw-icon" type="button" aria-label="Voice input"
-                    disabled={isLoading}>
-                    <Mic size={15} />
-                  </button>
-                  <button className="aisw-icon aisw-send-btn" onClick={handleSend}
-                    disabled={!canSend} aria-label="Send message">
-                    {isLoading
-                      ? <span className="aisw-spinner" aria-hidden="true" />
-                      : <Send size={15} />}
-                  </button>
-                </div>
-              </div>
-                  </div>
-                </div>
-              </div>
             )}
           </div>
 
