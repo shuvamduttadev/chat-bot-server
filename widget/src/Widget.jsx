@@ -31,7 +31,20 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
 import hljs from "highlight.js/lib/common";
-import { Send, Mic, Paperclip, X, MessagesSquare, MoreVertical, Maximize2, Minimize2 } from "lucide-react";
+import {
+  Send,
+  Mic,
+  Paperclip,
+  X,
+  MessagesSquare,
+  MoreVertical,
+  Maximize2,
+  Minimize2,
+  ThumbsUp,
+  ThumbsDown,
+  Copy as CopyIcon,
+  Check as CheckIcon,
+} from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Session ID — persisted in sessionStorage so page refresh keeps the session
@@ -272,6 +285,19 @@ function copyText(text) {
   return Promise.resolve();
 }
 
+function emitWidgetEvent(type, detail) {
+  try {
+    window.dispatchEvent(new CustomEvent(type, { detail }));
+  } catch (_) {
+    // ignore
+  }
+  try {
+    document.dispatchEvent(new CustomEvent(type, { detail }));
+  } catch (_) {
+    // ignore
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Widget
 // ─────────────────────────────────────────────────────────────────────────────
@@ -366,6 +392,42 @@ export default function Widget({ config, onClose }) {
       setIsMenuOpen(false);
     }
   }, [isOpen, isMenuOpen]);
+
+  // ── Assistant message actions (copy / like / dislike) ──────────────────────
+
+  const setAssistantFeedback = useCallback((messageId, value) => {
+    setMessages((prev) => {
+      let nextFeedback = value;
+      let found = false;
+      const next = prev.map((m) => {
+        if (m.id !== messageId) return m;
+        found = true;
+        nextFeedback = m.feedback === value ? null : value;
+        return { ...m, feedback: nextFeedback };
+      });
+      if (found) {
+        emitWidgetEvent("aisw:feedback", { sessionId, messageId, feedback: nextFeedback });
+      }
+      return next;
+    });
+  }, [sessionId]);
+
+  const copyAssistantMessage = useCallback((messageId, text) => {
+    const trimmed = String(text ?? "").trim();
+    if (!trimmed) return;
+
+    copyText(trimmed).then(() => {
+      setMessages((prev) => prev.map((m) => (
+        m.id === messageId ? { ...m, copied: true } : m
+      )));
+      emitWidgetEvent("aisw:copy", { sessionId, messageId, chars: trimmed.length });
+      setTimeout(() => {
+        setMessages((prev) => prev.map((m) => (
+          m.id === messageId ? { ...m, copied: false } : m
+        )));
+      }, 1200);
+    });
+  }, [sessionId]);
 
   // ── Textarea auto-resize ───────────────────────────────────────────────────
 
@@ -714,10 +776,44 @@ export default function Widget({ config, onClose }) {
 
                 {/* Text content */}
                 {msg.role === "assistant" ? (
-                  <AssistantBubble
-                    msg={msg}
-                    isPending={isLoading && msg.id === pendingIdRef.current}
-                  />
+                  <>
+                    <AssistantBubble
+                      msg={msg}
+                      isPending={isLoading && msg.id === pendingIdRef.current}
+                    />
+                    <div className="aisw-bubble-actions" aria-label="Message actions">
+                      <button
+                        type="button"
+                        className="aisw-bubble-action aisw-bubble-action--copy"
+                        aria-label="Copy response"
+                        disabled={!!msg.streaming || !msg.text?.trim()}
+                        data-copied={msg.copied ? "true" : "false"}
+                        onClick={() => copyAssistantMessage(msg.id, msg.text)}
+                      >
+                        {msg.copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="aisw-bubble-action"
+                        aria-label="Like response"
+                        aria-pressed={msg.feedback === "like"}
+                        disabled={!!msg.streaming || !msg.text?.trim()}
+                        onClick={() => setAssistantFeedback(msg.id, "like")}
+                      >
+                        <ThumbsUp size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="aisw-bubble-action"
+                        aria-label="Dislike response"
+                        aria-pressed={msg.feedback === "dislike"}
+                        disabled={!!msg.streaming || !msg.text?.trim()}
+                        onClick={() => setAssistantFeedback(msg.id, "dislike")}
+                      >
+                        <ThumbsDown size={16} />
+                      </button>
+                    </div>
+                  </>
                 ) : (
                   msg.text && <span>{msg.text}</span>
                 )}

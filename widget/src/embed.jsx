@@ -152,6 +152,46 @@ function buildStyles(config) {
   background: transparent; padding: 4px 0;
 }
 
+.aisw-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.aisw-bubble-action {
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: ${c.muted};
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.aisw-bubble-action:hover:not(:disabled) {
+  background: ${c.surfaceAlt};
+  color: ${c.text};
+  border-color: ${c.border};
+}
+.aisw-bubble-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.aisw-bubble-action[aria-pressed="true"] {
+  background: ${c.surfaceAlt};
+  color: ${c.primary};
+  border-color: ${c.border};
+}
+.aisw-bubble-action--copy[data-copied="true"] {
+  background: ${c.surfaceAlt};
+  color: ${c.primary};
+  border-color: ${c.border};
+}
+
 /* File chips inside chat bubbles */
 .aisw-file-chips {
   display: flex; flex-direction: column; gap: 6px; align-items: flex-end; margin-bottom: 0;
