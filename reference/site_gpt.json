@@ -1,0 +1,244 @@
+{
+    "chatbot": {
+        "id": "3a8db7da-93da-45b6-bb64-a4b80100900a",
+        "title": "SiteGPT Assistant",
+        "description": "This chatbot is powered by SiteGPT — the same platform you’ll use to create bots for your own site.\n\n**Ask me about**:\n- ✨ Picking the right plan\n- 🔌 WordPress & integrations\n- 🔒 Security & agency options",
+        "suggestions": {
+            "4135da6f-bb57-41de-99dd-13818b848e9e": {
+                "id": "4135da6f-bb57-41de-99dd-13818b848e9e",
+                "link": "",
+                "order": 0,
+                "title": "What is SiteGPT?",
+                "description": "What is SiteGPT?",
+                "isEscalationPrompt": false
+            },
+            "4e778f3f-3592-470f-b75e-4948e078d843": {
+                "id": "4e778f3f-3592-470f-b75e-4948e078d843",
+                "link": "",
+                "order": 1,
+                "title": "Which plan is right for me?",
+                "description": "Which plan is right for me?",
+                "isEscalationPrompt": false
+            },
+            "557937e4-a73d-48a7-b803-e8ed1ddc13cd": {
+                "id": "557937e4-a73d-48a7-b803-e8ed1ddc13cd",
+                "link": "",
+                "order": 3,
+                "title": "How do I add SiteGPT to WordPress?",
+                "description": "How do I add SiteGPT to WordPress?",
+                "isEscalationPrompt": false
+            },
+            "7f0b5f8a-63fc-480c-94b6-89a5361dbaee": {
+                "id": "7f0b5f8a-63fc-480c-94b6-89a5361dbaee",
+                "link": "mailto:support@sitegpt.ai",
+                "order": 2,
+                "title": "Contact us",
+                "description": "",
+                "isEscalationPrompt": false
+            },
+            "81d8fd11-018f-4f74-8942-1b1e85bf8022": {
+                "id": "81d8fd11-018f-4f74-8942-1b1e85bf8022",
+                "link": "https://sitegpt.ai/pricing",
+                "order": 4,
+                "title": "👉 Start a free trial",
+                "description": "",
+                "isEscalationPrompt": false
+            }
+        },
+        "nextSuggestions": {},
+        "tags": {},
+        "personas": {},
+        "prompts": {},
+        "settings": {
+            "rtl": false,
+            "leads": {
+                "bookingLink": "https://cal.com/sitegpt/30min",
+                "customFields": [
+                    {
+                        "id": "company",
+                        "name": "company",
+                        "type": "text",
+                        "label": "Company Name",
+                        "required": true,
+                        "placeholder": "Your company name"
+                    },
+                    {
+                        "id": "role",
+                        "name": "role",
+                        "type": "text",
+                        "label": "Job Title",
+                        "required": false,
+                        "placeholder": "Your job title"
+                    },
+                    {
+                        "id": "company_size",
+                        "name": "company_size",
+                        "type": "select",
+                        "label": "Company Size",
+                        "options": [
+                            "1-10",
+                            "11-50",
+                            "51-200",
+                            "201-1000",
+                            "1000+"
+                        ],
+                        "required": false
+                    },
+                    {
+                        "id": "use_case",
+                        "name": "use_case",
+                        "type": "textarea",
+                        "label": "Primary Use Case",
+                        "required": false,
+                        "placeholder": "How do you plan to use our software?"
+                    }
+                ],
+                "notifications": {
+                    "emails": [
+                        "bhanu@sitegpt.ai"
+                    ],
+                    "enabled": false
+                },
+                "bookingEnabled": true,
+                "industryTemplate": "saas",
+                "messageCountTrigger": 1,
+                "enableLeadCollection": true,
+                "customTriggerKeywords": "demo, trial, pricing, features, integration, API, support, enterprise, upgrade, subscription",
+                "leadCollectionTrigger": "intent",
+                "escalateOnLeadCollection": false
+            },
+            "height": 85,
+            "ctaLink": "",
+            "ctaText": "",
+            "tooltip": "",
+            "fontSize": 14,
+            "gptModel": "gpt-3.5-turbo",
+            "iconSize": "MEDIUM",
+            "promptId": null,
+            "iconShape": "CIRCLE",
+            "iconSrcId": "",
+            "personaId": null,
+            "brandColor": "#155DEE",
+            "creativity": "conservative",
+            "rateLimits": {
+                "thread": {
+                    "enabled": true,
+                    "maxMessages": 30
+                }
+            },
+            "userPrompt": null,
+            "hideSources": true,
+            "hideTooltip": true,
+            "hideHomePage": false,
+            "historyCount": 1,
+            "iconPosition": "RIGHT",
+            "localization": {
+                "chatHome": {
+                    "startConversation": "💬  Ask the Assistant"
+                },
+                "learnMore": "",
+                "chatMessage": {
+                    "botName": "SiteGPT",
+                    "yourName": "Visitor",
+                    "agentName": "Team"
+                },
+                "chatTopMenu": {
+                    "connected": "Online",
+                    "connecting": "Getting ready…",
+                    "disconnected": "Offline",
+                    "disconnecting": "Going offline…"
+                }
+            },
+            "systemPrompt": null,
+            "hideWatermark": false,
+            "watermarkLink": "",
+            "watermarkText": "",
+            "agentIconSrcId": "",
+            "brandTextColor": "#FFFFFF",
+            "disclaimerText": "",
+            "enableDarkMode": false,
+            "welcomeMessage": "👋 Hi, I’m the SiteGPT Assistant — built with SiteGPT itself.  \n\nAsk me about:\n- Plans & pricing\n- Setup & integrations\n- Security & privacy\n- Agency/enterprise options",
+            "bubbleIconSrcId": "",
+            "collectUserData": {
+                "name": true,
+                "phone": true
+            },
+            "externalLinkUrl": "",
+            "fallbackMessage": "I'm sorry, I don't have enough information to answer your question, but I'm happy to assist with any other questions you may have.",
+            "personIconSrcId": "",
+            "placeholderText": "Ask me anything about SiteGPT...",
+            "hideExpandButton": false,
+            "hideRefreshButton": false,
+            "collectUserDetails": "DO_NOT_COLLECT",
+            "distanceFromBottom": 24,
+            "horizontalDistance": 24,
+            "watermarkIconSrcId": "",
+            "hideFeedbackButtons": false,
+            "humanSupportOptions": {
+                "notifications": {
+                    "emails": [
+                        "bhanu@sitegpt.ai",
+                        "dheeraj@sitegpt.ai"
+                    ],
+                    "enabled": false
+                },
+                "enableHumanSupport": true,
+                "showEscalationButtons": false,
+                "positiveFeedbackPrompt": "That answered my question 👍",
+                "replaceOtherSuggestions": false,
+                "requestHumanSupportPrompt": "Connect to an agent 👤",
+                "humanSupportConfirmationMessage": "Your request has been forwarded to our human support team. They will respond soon."
+            },
+            "termsAcceptanceText": "",
+            "hideBottomNavigation": false,
+            "stayOnHomeIfNoThread": false,
+            "requireTermsAcceptance": false,
+            "disableLeadNotifications": false,
+            "hideTermsAfterAcceptance": false,
+            "iconBackgroundTransparent": false,
+            "smartFollowUpPromptsCount": 3,
+            "autoOpenChatWindowInMobile": "DONT_OPEN",
+            "distanceFromBottomInMobile": 24,
+            "enablePageContextAwareness": true,
+            "horizontalDistanceInMobile": 24,
+            "autoOpenChatWindowInDesktop": "DONT_OPEN",
+            "disableSmartFollowUpPrompts": false,
+            "showMessagesTabForAnonymous": false,
+            "autoOpenChatWindowDelayInMobile": 0,
+            "autoOpenChatWindowDelayInDesktop": 0,
+            "extraData": null
+        },
+        "pagesQuota": null,
+        "combinedMessagesQuota": null,
+        "gpt4Share": null,
+        "membersQuota": null,
+        "createdById": "359796199043105370",
+        "createdByEmail": "bhanu@sitegpt.ai",
+        "createdAt": "2025-09-07T18:05:41.733Z",
+        "updatedAt": "2026-04-24T22:53:35.879Z",
+        "qnaMap": {}
+    },
+    "brand": {
+        "id": "386167300786487888",
+        "name": "SiteGPT",
+        "domain": "sitegpt.ai",
+        "marketingDomain": "sitegpt.ai",
+        "supportEmail": "support@sitegpt.ai",
+        "color": "#155DEE",
+        "terms": "https://sitegpt.ai/terms",
+        "privacyPolicy": "https://sitegpt.ai/privacy",
+        "watermark": "",
+        "logoSrcId": "a4c4bb9a-c4a1-4431-e816-7c1ec9be5000",
+        "fullLogoSrcId": "e3888de9-3054-40f4-6699-889189a48500",
+        "ownedById": "386167195280867921",
+        "metaDetails": {
+            "title": "SiteGPT - Make AI your expert customer support agent",
+            "description": "It's like having ChatGPT specifically for your products. Instantly answer your visitors' questions with a personalized chatbot trained on your website content.",
+            "ogImageSrcId": "1a4bb19b-33a6-4aae-de00-b64c617e7e00"
+        },
+        "defaultQuota": null,
+        "customerLinks": null,
+        "createdAt": "2024-01-06T10:24:46.518Z",
+        "updatedAt": "2024-01-09T12:17:54.648Z"
+    }
+}

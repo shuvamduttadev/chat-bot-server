@@ -1,5 +1,18 @@
-# Frontend
-/widget/node_modules/
-
-# Backend
-/server/venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+ENV/
+*.log
+uploads/
+history/
+*.db
+*.sqlite3
+.env
+.env.*
+server.zip
+*.pyc
+.idea/
+.vscode/
+.DS_Store
