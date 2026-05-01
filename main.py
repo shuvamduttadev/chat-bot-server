@@ -1,7 +1,7 @@
 """Entrypoint for compatibility with existing uvicorn commands."""
 
 from app.main import app
-
+ 
 
 if __name__ == "__main__":
     import uvicorn
