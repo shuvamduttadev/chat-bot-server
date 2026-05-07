@@ -113,6 +113,7 @@ async def login(
     session: Session = Depends(get_session),
 ):
     user = authenticate_user(session, payload.email, payload.password)
+    print("Authenticated user:", user)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
