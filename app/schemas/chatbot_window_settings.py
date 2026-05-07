@@ -1,7 +1,7 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -23,4 +23,4 @@ class ChatbotWindowSettings(SQLModel, table=True):
     provider_error_message: Optional[str] = None
     moderation_block_message: Optional[str] = None
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="window_settings")  # type: ignore
+    chatbot: Optional["Chatbot"] = Relationship(back_populates="window_settings")  # type: ignore

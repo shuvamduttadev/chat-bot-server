@@ -1,7 +1,7 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, Optional, List, TYPE_CHECKING
+from typing import Dict, Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import Column, SQLModel, Field, Relationship, JSON
 
 if TYPE_CHECKING:
@@ -21,4 +21,4 @@ class ChatbotLimits(SQLModel, table=True):
         sa_column=Column(JSON)
     )
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="limits")  # type: ignore
+    chatbot: Optional["Chatbot"] = Relationship(back_populates="limits")  # type: ignore

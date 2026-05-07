@@ -27,6 +27,20 @@ CONTEXT_TURNS = int(os.getenv("CONTEXT_TURNS") or os.getenv("MAX_HISTORY") or "2
 MAX_FILE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20"))
 MAX_EXTRACT_CHARS = int(os.getenv("MAX_EXTRACT_CHARS", "12000"))
 
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+JWT_RESET_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_RESET_TOKEN_EXPIRE_MINUTES", "60"))
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+EMAIL_FROM = os.getenv("EMAIL_FROM", "no-reply@example.com")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "")
+
 ALLOWED_EXTS = {
     "jpg", "jpeg", "png", "gif", "webp",
     "pdf",

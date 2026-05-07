@@ -1,7 +1,7 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -38,4 +38,4 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
 
     no_answer_message: Optional[str] = None
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="behavior_settings")  # type: ignore
+    chatbot: Optional["Chatbot"] = Relationship(back_populates="behavior_settings")  # type: ignore

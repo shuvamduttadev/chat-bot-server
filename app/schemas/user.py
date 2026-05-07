@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, TYPE_CHECKING
@@ -27,4 +25,4 @@ class User(SQLModel, table=True):
     deleted_at: Optional[datetime] = None
 
     # Relationships
-    chatbots: List[Chatbot] = Relationship(back_populates="owner")  # type: ignore
+    chatbots: List["Chatbot"] = Relationship(back_populates="owner")

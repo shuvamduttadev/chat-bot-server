@@ -1,7 +1,7 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -22,4 +22,4 @@ class ChatbotConversation(SQLModel, table=True):
 
     is_resolved: bool = Field(default=False)
 
-    messages: List[ChatbotMessage] = Relationship(back_populates="conversation")  # type: ignore
+    messages: List["ChatbotMessage"] = Relationship(back_populates="conversation")  # type: ignore

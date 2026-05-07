@@ -1,8 +1,7 @@
-# app/models/chatbot.py
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.schemas.chatbot_behavior_settings import ChatbotBehaviorSettings   
@@ -42,7 +41,7 @@ class Chatbot(SQLModel, table=True):
     deleted_at: Optional[datetime] = None
 
     # Relationships
-    owner: Optional[User] = Relationship(back_populates="chatbots")  # type: ignore
+    owner: Optional["User"] = Relationship(back_populates="chatbots")  # type: ignore
     ui_settings: Optional[ChatbotUISettings] = Relationship(back_populates="chatbot")
     behavior_settings: Optional[ChatbotBehaviorSettings] = Relationship(back_populates="chatbot")
     window_settings: Optional[ChatbotWindowSettings] = Relationship(back_populates="chatbot")

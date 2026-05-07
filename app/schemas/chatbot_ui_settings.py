@@ -1,7 +1,7 @@
-from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
+from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -38,4 +38,4 @@ class ChatbotUISettings(SQLModel, table=True):
 
     remove_branding: bool = Field(default=False)
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="ui_settings")  # type: ignore
+    chatbot: Optional["Chatbot"] = Relationship(back_populates="ui_settings")  # type: ignore
