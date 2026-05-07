@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Optional, List
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
-from app.schemas.chatbot import Chatbot
+
+if TYPE_CHECKING:
+    from app.schemas.chatbot import Chatbot
 
 class User(SQLModel, table=True):
     __tablename__ = "users"
@@ -20,9 +22,9 @@ class User(SQLModel, table=True):
     is_verified: bool = Field(default=False)
     is_superuser: bool = Field(default=False)
 
-    created_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
-    updated_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     deleted_at: Optional[datetime] = None
 
     # Relationships
-    chatbots: List[Chatbot] = Relationship(back_populates="owner")
+    chatbots: List[Chatbot] = Relationship(back_populates="owner")  # type: ignore

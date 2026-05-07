@@ -1,10 +1,11 @@
 from __future__ import annotations
 import uuid
-from datetime import datetime
-from typing import Dict, Optional, List
-from sqlmodel import Column, SQLModel, Field, Relationship, JSONB
+from datetime import datetime, timezone
+from typing import Dict, Optional, List, TYPE_CHECKING
+from sqlmodel import Column, SQLModel, Field, Relationship, JSON
 
-from app.schemas.chatbot import Chatbot
+if TYPE_CHECKING:
+    from app.schemas.chatbot import Chatbot
 
 class ChatbotLimits(SQLModel, table=True):
     __tablename__ = "chatbot_limits"
@@ -17,7 +18,7 @@ class ChatbotLimits(SQLModel, table=True):
     rate_limit_per_minute: Optional[int] = None
 
     allowed_domains: Optional[Dict] = Field(
-        sa_column=Column(JSONB)
+        sa_column=Column(JSON)
     )
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="limits")
+    chatbot: Optional[Chatbot] = Relationship(back_populates="limits")  # type: ignore

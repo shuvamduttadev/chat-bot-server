@@ -1,9 +1,11 @@
 from __future__ import annotations
 import uuid
-from datetime import datetime
-from typing import Optional, List
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
-from app.schemas.chatbot import Chatbot
+
+if TYPE_CHECKING:
+    from app.schemas.chatbot import Chatbot
 
 class ChatbotBehaviorSettings(SQLModel, table=True):
     __tablename__ = "chatbot_behavior_settings"
@@ -36,4 +38,4 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
 
     no_answer_message: Optional[str] = None
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="behavior_settings")
+    chatbot: Optional[Chatbot] = Relationship(back_populates="behavior_settings")  # type: ignore

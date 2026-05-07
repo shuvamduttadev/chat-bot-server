@@ -1,10 +1,11 @@
 from __future__ import annotations
 import uuid
-from datetime import datetime
-from typing import Optional, List
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
 
-from app.schemas.chatbot import Chatbot
+if TYPE_CHECKING:
+    from app.schemas.chatbot import Chatbot
 
 class ChatbotUISettings(SQLModel, table=True):
     __tablename__ = "chatbot_ui_settings"
@@ -37,4 +38,4 @@ class ChatbotUISettings(SQLModel, table=True):
 
     remove_branding: bool = Field(default=False)
 
-    chatbot: Optional[Chatbot] = Relationship(back_populates="ui_settings")
+    chatbot: Optional[Chatbot] = Relationship(back_populates="ui_settings")  # type: ignore

@@ -17,8 +17,7 @@ from app.services.files import persist_user_files
 from app.services.history import history_path, load_history, save_history
 from app.services.streaming import stream_chat
 
-router = APIRouter(prefix="/api")
-
+router = APIRouter(prefix="/chatbot", tags=["chatbot"])
 
 @router.get("/health")
 async def health() -> Dict:

@@ -6,8 +6,8 @@ from typing import Dict
 
 from openai import AsyncOpenAI
 
-from .config import OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_TIMEOUT
-from .logger import logger
+from app.core.config import OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_TIMEOUT
+from app.core.logger import logger
 
 
 def _parse_default_headers() -> Dict[str, str]:

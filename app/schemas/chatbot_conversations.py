@@ -1,9 +1,11 @@
 from __future__ import annotations
 import uuid
-from datetime import datetime
-from typing import Optional, List
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
-from app.schemas.chatbot_messages import ChatbotMessage
+
+if TYPE_CHECKING:
+    from app.schemas.chatbot_messages import ChatbotMessage
 
 class ChatbotConversation(SQLModel, table=True):
     __tablename__ = "chatbot_conversations"
@@ -15,9 +17,9 @@ class ChatbotConversation(SQLModel, table=True):
     session_id: str = Field(index=True)
     user_identifier: Optional[str] = None  # email / anonymous id
 
-    started_at: datetime = Field(default_factory=datetime.utcnow)
+    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     ended_at: Optional[datetime] = None
 
     is_resolved: bool = Field(default=False)
 
-    messages: List[ChatbotMessage] = Relationship(back_populates="conversation")
+    messages: List[ChatbotMessage] = Relationship(back_populates="conversation")  # type: ignore

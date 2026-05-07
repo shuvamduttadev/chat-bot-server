@@ -1,17 +1,16 @@
 # app/models/chatbot.py
 from __future__ import annotations
 import uuid
-from datetime import datetime
-from typing import Optional, List
+from datetime import datetime, timezone
+from typing import Optional, List, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
-
-from app.schemas.user import User
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.schemas.chatbot_behavior_settings import ChatbotBehaviorSettings   
 from app.schemas.chatbot_window_settings import ChatbotWindowSettings
 from app.schemas.chatbot_limits import ChatbotLimits
 from app.schemas.chatbot_analytics_settings import ChatbotAnalyticsSettings
-
+if TYPE_CHECKING:
+    from app.schemas.user import User
 class Chatbot(SQLModel, table=True):
     __tablename__ = "chatbots"
 
@@ -38,12 +37,12 @@ class Chatbot(SQLModel, table=True):
 
     config_version: int = Field(default=1)
 
-    created_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
-    updated_at: datetime = Field(default_factory=datetime.now(datetime.timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     deleted_at: Optional[datetime] = None
 
     # Relationships
-    owner: Optional[User] = Relationship(back_populates="chatbots")
+    owner: Optional[User] = Relationship(back_populates="chatbots")  # type: ignore
     ui_settings: Optional[ChatbotUISettings] = Relationship(back_populates="chatbot")
     behavior_settings: Optional[ChatbotBehaviorSettings] = Relationship(back_populates="chatbot")
     window_settings: Optional[ChatbotWindowSettings] = Relationship(back_populates="chatbot")
