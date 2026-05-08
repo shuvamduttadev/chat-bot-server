@@ -7,6 +7,7 @@ from typing import List
 from app.api.v1.router import api_router
 from app.core.config import ALLOWED_ORIGINS, API_VERSION, APP_NAME
 from app.core.logger import logger
+import time
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,6 +32,10 @@ app.add_middleware(
 
 app.include_router(api_router)
 
+@app.get("/api/health")
+async def api_health() -> dict:
+    return {"status": "ok", "time": int(time.time())}
+
 
 @app.get("/")
 async def root() -> dict[str, str]:
@@ -38,88 +43,88 @@ async def root() -> dict[str, str]:
 
 
 
-class Colors(BaseModel):
-    primary: str
-    primaryDark: str
-    accent: str
-    surface: str
-    surfaceAlt: str
-    border: str
-    text: str
-    muted: str
+# class Colors(BaseModel):
+#     primary: str
+#     primaryDark: str
+#     accent: str
+#     surface: str
+#     surfaceAlt: str
+#     border: str
+#     text: str
+#     muted: str
 
 
-class Widget(BaseModel):
-    position: str
-    width: int
-    height: int
-    expandedWidth: int
-    expandedHeight: int
-    autoOpen: bool
-    autoOpenDelayMs: int
+# class Widget(BaseModel):
+#     position: str
+#     width: int
+#     height: int
+#     expandedWidth: int
+#     expandedHeight: int
+#     autoOpen: bool
+#     autoOpenDelayMs: int
 
 
-class Features(BaseModel):
-    showExpandButton: bool
-    showChatMenuButton: bool
-    chatMenuOptions: List[str]
-    showCopyButton: bool
-    showFeedbackButtons: bool
-    showAttachmentButton: bool
-    showMicButton: bool
+# class Features(BaseModel):
+#     showExpandButton: bool
+#     showChatMenuButton: bool
+#     chatMenuOptions: List[str]
+#     showCopyButton: bool
+#     showFeedbackButtons: bool
+#     showAttachmentButton: bool
+#     showMicButton: bool
 
 
-class AppConfig(BaseModel):
-    appId: str
-    endpoint: str
-    title: str
-    subtitle: str
-    logo: str
-    greeting: str
-    colors: Colors
-    widget: Widget
-    features: Features
+# class AppConfig(BaseModel):
+#     appId: str
+#     endpoint: str
+#     title: str
+#     subtitle: str
+#     logo: str
+#     greeting: str
+#     colors: Colors
+#     widget: Widget
+#     features: Features
 
 
-@app.get("/get-app/{app_id}", response_model=AppConfig)
-async def get_app(app_id: str):
-    return {
-        "appId": app_id,
-        "endpoint": "http://localhost:8000",
-        "title": "Vicky S",
-        "subtitle": "Support Specialist",
-        "logo": "https://www.codesfolio.com/_next/image?url=%2Fimages%2Fcodesfolio-logo.png&w=128&q=75",
-        "greeting": "Hello! How can I help you today?",
-        "colors": {
-            "primary": "#2563EB",        # Blue 600
-            "primaryDark": "#1E40AF",    # Blue 800
-            "accent": "#DBEAFE",         # Blue 100
-            "surface": "#FFFFFF",
-            "surfaceAlt": "#F0F9FF",     # Light blue tint
-            "border": "#BFDBFE",         # Blue 200
-            "text": "#0F172A",           # Dark slate
-            "muted": "#64748B"           # Slate gray
-        },
-        "widget": {
-            "position": "bottom-right",
-            "width": 420,
-            "height": 720,
-            "expandedWidth": 580,
-            "expandedHeight": 820,
-            "autoOpen": True,
-            "autoOpenDelayMs": 1200
-        },
-        "features": {
-            "showExpandButton": True,
-            "showChatMenuButton": True,
-            "chatMenuOptions": ["clear", "delete", "share"],
-            "showCopyButton": True,
-            "showFeedbackButtons": True,
-            "showAttachmentButton": True,
-            "showMicButton": True
-        }
-    }
+# @app.get("/get-app/{app_id}", response_model=AppConfig)
+# async def get_app(app_id: str):
+#     return {
+#         "appId": app_id,
+#         "endpoint": "http://localhost:8000",
+#         "title": "Vicky S",
+#         "subtitle": "Support Specialist",
+#         "logo": "https://www.codesfolio.com/_next/image?url=%2Fimages%2Fcodesfolio-logo.png&w=128&q=75",
+#         "greeting": "Hello! How can I help you today?",
+#         "colors": {
+#             "primary": "#2563EB",        # Blue 600
+#             "primaryDark": "#1E40AF",    # Blue 800
+#             "accent": "#DBEAFE",         # Blue 100
+#             "surface": "#FFFFFF",
+#             "surfaceAlt": "#F0F9FF",     # Light blue tint
+#             "border": "#BFDBFE",         # Blue 200
+#             "text": "#0F172A",           # Dark slate
+#             "muted": "#64748B"           # Slate gray
+#         },
+#         "widget": {
+#             "position": "bottom-right",
+#             "width": 420,
+#             "height": 720,
+#             "expandedWidth": 580,
+#             "expandedHeight": 820,
+#             "autoOpen": True,
+#             "autoOpenDelayMs": 1200
+#         },
+#         "features": {
+#             "showExpandButton": True,
+#             "showChatMenuButton": True,
+#             "chatMenuOptions": ["clear", "delete", "share"],
+#             "showCopyButton": True,
+#             "showFeedbackButtons": True,
+#             "showAttachmentButton": True,
+#             "showMicButton": True
+#         }
+#     }
 
-# @app.on_event("startup")
-# async def log_startup() -> None:
-#     logger.info("%s ready (version %s)", APP_NAME, API_VERSION)
+# # @app.on_event("startup")
+# # async def log_startup() -> None:
+# #     logger.info("%s ready (version %s)", APP_NAME, API_VERSION)

@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
 from app.db.session import get_session
@@ -108,17 +109,22 @@ async def register(
 
 
 @router.post("/login", response_model=AuthTokenResponse)
-async def login(
-    payload: LoginRequest = Depends(_login_payload),
+async def login(payload: LoginRequest = Depends(_login_payload), session: Session = Depends(get_session)):
+    user = authenticate_user(session, payload.email, payload.password)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+    return _build_token_response(user)
+
+
+@router.post("/token", response_model=AuthTokenResponse)
+async def token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
     session: Session = Depends(get_session),
 ):
-    user = authenticate_user(session, payload.email, payload.password)
-    print("Authenticated user:", user)
+    # OAuth2PasswordRequestForm uses "username" field; we treat it as email.
+    user = authenticate_user(session, form_data.username, form_data.password)
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
     return _build_token_response(user)
 
 

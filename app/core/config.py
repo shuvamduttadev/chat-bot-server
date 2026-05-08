@@ -64,6 +64,12 @@ def _parse_allowed_origins(value: str) -> list[str]:
 
 ALLOWED_ORIGINS = _parse_allowed_origins(os.getenv("ALLOWED_ORIGINS", "*"))
 
+PUSHER_APP_ID = os.getenv("PUSHER_APP_ID", "").strip()
+PUSHER_KEY = os.getenv("PUSHER_KEY", "").strip()
+PUSHER_SECRET = os.getenv("PUSHER_SECRET", "").strip()
+PUSHER_CLUSTER = os.getenv("PUSHER_CLUSTER", "").strip()
+PUSHER_SSL = str(os.getenv("PUSHER_SSL", "true")).strip().lower() in {"1", "true", "yes", "on"}
+
 UPLOAD_DIR = SERVER_ROOT / "uploads"
 HISTORY_DIR = SERVER_ROOT / "history"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

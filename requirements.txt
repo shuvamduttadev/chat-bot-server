@@ -20,6 +20,9 @@ openai==2.35.1
 packaging==26.0
 pluggy==1.6.0
 psycopg2==2.9.12
+pusher==3.3.3
+PyJWT==2.10.1
+pwdlib==0.2.1
 pydantic==2.12.5
 pydantic_core==2.41.5
 Pygments==2.20.0

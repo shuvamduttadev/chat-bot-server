@@ -1,136 +1,153 @@
-from __future__ import annotations
-
-import json
+import asyncio
 import time
 import uuid
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Form, HTTPException
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
+from sqlmodel import Session
 
 from app.core.config import OPENAI_API_KEY, OPENAI_MODEL
 from app.core.logger import logger
 from app.core.openai_client import DEFAULT_HEADERS
+from app.db.session import engine, get_session
+from app.services.chatbot_services import (
+    add_message,
+    chatbot_channel_name,
+    get_chatbot_by_id,
+    get_or_create_conversation,
+    list_messages,
+)
 from app.services.context import build_llm_messages
-from app.services.files import persist_user_files
-from app.services.history import history_path, load_history, save_history
+from app.services.pusher_services import pusher_trigger
 from app.services.streaming import stream_chat
+from app.types.chatbot_types import WidgetChatRequest, WidgetChatResponse
 
 router = APIRouter(prefix="/chatbot", tags=["chatbot"])
+
 
 @router.get("/health")
 async def health() -> Dict:
     return {"status": "ok", "time": int(time.time())}
 
 
-@router.post("/chat/stream")
-async def chat_stream(
+async def _chat_payload(
     message: str = Form(default=""),
     session_id: Optional[str] = Form(default=None),
+    user_identifier: Optional[str] = Form(default=None),
     model: Optional[str] = Form(default=None),
-    files: Optional[List[UploadFile]] = File(default=None),
-) -> StreamingResponse:
-    message = (message or "").strip()
-    files = [upload for upload in (files or []) if upload and upload.filename]
+) -> WidgetChatRequest:
+    return WidgetChatRequest(
+        message=message,
+        session_id=session_id,
+        user_identifier=user_identifier,
+        model=model,
+    )
 
-    if not message and not files:
-        raise HTTPException(status_code=400, detail="Message or files required.")
+
+async def _stream_and_publish(
+    *,
+    chatbot_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    channel_name: str,
+    active_model: str,
+) -> None:
+    from sqlmodel import Session as SQLSession
+
+    assistant_chunks: list[str] = []
+
+    with SQLSession(engine) as session:
+        messages = list_messages(session, conversation_id=conversation_id, limit=500, offset=0)
+        turns = [{"role": m.role, "content": m.content} for m in messages]
+        llm_messages = build_llm_messages(turns)
+
+    pusher_trigger(
+        channel=channel_name,
+        event="status",
+        data={"type": "status", "message": "connected", "chatbot_id": str(chatbot_id), "conversation_id": str(conversation_id)},
+    )
+
+    try:
+        async for delta in stream_chat(llm_messages, active_model):
+            assistant_chunks.append(delta)
+            pusher_trigger(
+                channel=channel_name,
+                event="delta",
+                data={"type": "delta", "delta": delta, "conversation_id": str(conversation_id)},
+            )
+
+    except (APIConnectionError, APITimeoutError) as exc:
+        logger.warning("LLM connection/timeout: %s", exc)
+        pusher_trigger(channel=channel_name, event="error", data={"type": "error", "code": "connection_error", "message": str(exc)})
+
+    except APIStatusError as exc:
+        logger.error("LLM API status %s: %s", exc.status_code, exc.message)
+        pusher_trigger(
+            channel=channel_name,
+            event="error",
+            data={"type": "error", "code": "api_error", "status": exc.status_code, "message": exc.message},
+        )
+
+    except APIError as exc:
+        logger.error("LLM API error: %s", exc)
+        pusher_trigger(channel=channel_name, event="error", data={"type": "error", "code": "api_error", "message": str(exc)})
+
+    except Exception as exc:
+        logger.exception("Unexpected chat error")
+        pusher_trigger(channel=channel_name, event="error", data={"type": "error", "code": "internal_error", "message": str(exc)})
+
+    else:
+        assistant_text = "".join(assistant_chunks).strip()
+        if assistant_text:
+            with SQLSession(engine) as session:
+                add_message(session, conversation_id=conversation_id, role="assistant", content=assistant_text)
+        pusher_trigger(channel=channel_name, event="done", data={"type": "done", "conversation_id": str(conversation_id)})
+
+
+@router.post("/{chatbot_id}/chat", response_model=WidgetChatResponse)
+async def chat_widget(
+    chatbot_id: uuid.UUID,
+    payload: WidgetChatRequest = Depends(_chat_payload),
+    session: Session = Depends(get_session),
+):
+    message = (payload.message or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="Message required.")
 
     if not OPENAI_API_KEY and not DEFAULT_HEADERS:
         raise HTTPException(status_code=500, detail="Missing OpenAI auth.")
 
-    session_id = session_id or uuid.uuid4().hex
-    active_model = model or OPENAI_MODEL
+    chatbot = get_chatbot_by_id(session, chatbot_id)
+    if not chatbot or chatbot.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Chatbot not found.")
+    if chatbot.status != "active":
+        raise HTTPException(status_code=400, detail="Chatbot is not active.")
 
-    file_refs, warnings = await persist_user_files(files)
-
-    history = load_history(session_id)
-    user_content: List[Dict] = []
-    if message:
-        user_content.append({"type": "text", "text": message})
-    user_content.extend(file_refs)
-
-    history.append({"role": "user", "content": user_content, "ts": int(time.time())})
-    save_history(session_id, history)
-
-    llm_messages = build_llm_messages(history)
-
-    async def event_generator():
-        assistant_chunks: List[str] = []
-
-        status_payload = {
-            "type": "status",
-            "message": "connected",
-            "session_id": session_id,
-            "files": file_refs,
-            "warnings": warnings,
-        }
-        yield f"data: {json.dumps(status_payload)}\n\n"
-
-        try:
-            async for delta in stream_chat(llm_messages, active_model):
-                assistant_chunks.append(delta)
-                yield f"data: {json.dumps({'type': 'delta', 'delta': delta})}\n\n"
-
-        except (APIConnectionError, APITimeoutError) as exc:
-            history.pop()
-            save_history(session_id, history)
-            logger.warning("Connection/timeout: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'code': 'connection_error', 'message': str(exc)})}\n\n"
-
-        except APIStatusError as exc:
-            history.pop()
-            save_history(session_id, history)
-            logger.error("API status %s: %s", exc.status_code, exc.message)
-            yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'status': exc.status_code, 'message': exc.message})}\n\n"
-
-        except APIError as exc:
-            history.pop()
-            save_history(session_id, history)
-            logger.error("API error: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'code': 'api_error', 'message': str(exc)})}\n\n"
-
-        except Exception as exc:
-            history.pop()
-            save_history(session_id, history)
-            logger.exception("Unexpected error")
-            yield f"data: {json.dumps({'type': 'error', 'code': 'internal_error', 'message': str(exc)})}\n\n"
-
-        else:
-            assistant_text = "".join(assistant_chunks).strip()
-            if assistant_text:
-                history.append(
-                    {
-                        "role": "assistant",
-                        "content": [{"type": "text", "text": assistant_text}],
-                        "ts": int(time.time()),
-                    }
-                )
-                save_history(session_id, history)
-
-        finally:
-            yield "data: [DONE]\n\n"
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    session_id = payload.session_id or uuid.uuid4().hex
+    conversation = get_or_create_conversation(
+        session,
+        chatbot_id=chatbot_id,
+        session_id=session_id,
+        user_identifier=payload.user_identifier,
     )
 
+    add_message(session, conversation_id=conversation.id, role="user", content=message)
 
-@router.get("/history/{session_id}")
-async def get_history(session_id: str) -> Dict:
-    turns = load_history(session_id)
-    if not turns:
-        raise HTTPException(status_code=404, detail="Session not found.")
-    return {"session_id": session_id, "turns": turns, "count": len(turns)}
+    channel_name = chatbot_channel_name(chatbot_id, conversation.id)
+    active_model = payload.model or chatbot.model_name or OPENAI_MODEL
 
+    asyncio.create_task(
+        _stream_and_publish(
+            chatbot_id=chatbot_id,
+            conversation_id=conversation.id,
+            channel_name=channel_name,
+            active_model=active_model,
+        )
+    )
 
-@router.delete("/history/{session_id}")
-async def clear_history(session_id: str) -> Dict:
-    path = history_path(session_id)
-    cleared = path.exists()
-    if cleared:
-        path.unlink()
-    return {"cleared": cleared, "session_id": session_id}
+    return WidgetChatResponse(
+        chatbot_id=chatbot_id,
+        session_id=session_id,
+        conversation_id=conversation.id,
+        channel_name=channel_name,
+    )
