@@ -1,9 +1,7 @@
-from __future__ import annotations
-
 import uuid
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserResponse(BaseModel):
@@ -12,7 +10,6 @@ class UserResponse(BaseModel):
     full_name: Optional[str] = None
     is_active: bool
     is_verified: bool
-    is_superuser: bool
 
 
 class AuthTokenResponse(BaseModel):
@@ -23,14 +20,14 @@ class AuthTokenResponse(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    email: EmailStr
-    password: str
-    full_name: Optional[str] = None
+    email: EmailStr = Field(..., example="user@example.com")
+    password: str = Field(..., min_length=8, example="strongpassword123")
+    full_name: Optional[str] = Field(None, example="Shuvam Dutta")
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+    email: EmailStr = Field(..., example="user@example.com")
+    password: str = Field(..., min_length=8, example="strongpassword123")
 
 
 class GoogleLoginRequest(BaseModel):

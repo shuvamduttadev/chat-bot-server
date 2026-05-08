@@ -1,8 +1,12 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi import Request
+
 
 from app.api.v1.router import api_router
 from app.core.config import ALLOWED_ORIGINS, API_VERSION, APP_NAME
@@ -29,6 +33,49 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    details = []
+
+    for err in exc.errors():
+        details.append({
+            "field": err["loc"][-1],
+            "message": err["msg"]
+        })
+
+    return JSONResponse(
+        status_code=422,
+        content={
+            "success": False,
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "Invalid input data",
+                "details": details,
+            },
+        },
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+
+    if isinstance(exc.detail, dict):
+        error_content = exc.detail
+    else:
+        error_content = {
+            "code": "HTTP_ERROR",
+            "message": str(exc.detail),
+            "details": None,
+        }
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "error": error_content,
+        },
+    )
 
 app.include_router(api_router)
 

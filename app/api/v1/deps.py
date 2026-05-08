@@ -1,18 +1,14 @@
-from __future__ import annotations
-
 import uuid
-
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-
-from app.services.auth_services import verify_token
+from app.services.auth_services import verify_access_token
+import jwt
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="v1/auth/token")
 
-
 def get_current_user_id(token: str = Depends(oauth2_scheme)) -> uuid.UUID:
     try:
-        payload = verify_token(token, "access")
+        payload = verify_access_token(token, "access")
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
 
