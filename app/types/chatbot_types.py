@@ -9,11 +9,10 @@ from pydantic import BaseModel, Field
 
 class ChatbotCreateRequest(BaseModel):
     name: str
-    slug: Optional[str] = None
 
-    welcome_message: Optional[str] = None
-    tooltip_text: Optional[str] = None
-    input_placeholder: Optional[str] = None
+    # welcome_message: Optional[str] = None
+    # tooltip_text: Optional[str] = None
+    # input_placeholder: Optional[str] = None
 
     model_name: Optional[str] = None
     model_provider: Optional[str] = None
@@ -24,12 +23,11 @@ class ChatbotCreateRequest(BaseModel):
 
 class ChatbotUpdateRequest(BaseModel):
     name: Optional[str] = None
-    slug: Optional[str] = None
     status: Optional[str] = None
 
-    welcome_message: Optional[str] = None
-    tooltip_text: Optional[str] = None
-    input_placeholder: Optional[str] = None
+    # welcome_message: Optional[str] = None
+    # tooltip_text: Optional[str] = None
+    # input_placeholder: Optional[str] = None
 
     model_name: Optional[str] = None
     model_provider: Optional[str] = None
@@ -49,9 +47,9 @@ class ChatbotResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    welcome_message: Optional[str] = None
-    tooltip_text: Optional[str] = None
-    input_placeholder: Optional[str] = None
+    # welcome_message: Optional[str] = None
+    # tooltip_text: Optional[str] = None
+    # input_placeholder: Optional[str] = None
 
     model_name: Optional[str] = None
     model_provider: Optional[str] = None

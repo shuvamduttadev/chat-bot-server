@@ -23,6 +23,10 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
     input_language: Optional[str] = Field(default="default")
     output_language: Optional[str] = Field(default="default")
 
+    temperature: float = Field(default=0.7)
+    top_p: float = Field(default=1.0)
+    max_tokens: int = Field(default=1000)
+
     response_source: str = Field(default="own_content")  # own_content / openai / hybrid
 
     enable_advanced_reasoning: bool = Field(default=False)
@@ -31,10 +35,6 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
     persona_prompt: Optional[str] = None
 
     disable_auto_suggest_questions: bool = Field(default=False)
-    show_typing_indicator: bool = Field(default=True)
-
-    allow_file_upload: bool = Field(default=False)
-    allow_voice_to_text: bool = Field(default=False)
 
     no_answer_message: Optional[str] = None
 

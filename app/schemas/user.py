@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -25,4 +25,4 @@ class User(SQLModel, table=True):
     deleted_at: Optional[datetime] = None
 
     # Relationships
-    chatbots: List["Chatbot"] = Relationship(back_populates="owner")
+    chatbots: list["Chatbot"] = Relationship(back_populates="owner")
