@@ -1,61 +1,33 @@
-from __future__ import annotations
-
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-
 from pydantic import BaseModel, Field
 
 
 class ChatbotCreateRequest(BaseModel):
     name: str
-
-    # welcome_message: Optional[str] = None
-    # tooltip_text: Optional[str] = None
-    # input_placeholder: Optional[str] = None
-
     model_name: Optional[str] = None
     model_provider: Optional[str] = None
-    temperature: float = 0.7
-    top_p: float = 1.0
-    max_tokens: int = 1000
 
 
 class ChatbotUpdateRequest(BaseModel):
     name: Optional[str] = None
     status: Optional[str] = None
-
-    # welcome_message: Optional[str] = None
-    # tooltip_text: Optional[str] = None
-    # input_placeholder: Optional[str] = None
-
     model_name: Optional[str] = None
     model_provider: Optional[str] = None
-    temperature: Optional[float] = None
-    top_p: Optional[float] = None
-    max_tokens: Optional[int] = None
 
 
 class ChatbotResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     name: str
-    slug: str
     api_key: str
     status: str
     config_version: int
     created_at: datetime
     updated_at: datetime
-
-    # welcome_message: Optional[str] = None
-    # tooltip_text: Optional[str] = None
-    # input_placeholder: Optional[str] = None
-
     model_name: Optional[str] = None
     model_provider: Optional[str] = None
-    temperature: float
-    top_p: float
-    max_tokens: int
 
 
 class ChatbotUISettingsUpdate(BaseModel):

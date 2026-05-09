@@ -1,8 +1,11 @@
+from typing import Optional, List, Generic, TypeVar
+from pydantic import BaseModel
+from pydantic.generics import GenericModel
 
-import uuid
-from typing import Optional, Any, List
 
-from pydantic import BaseModel, EmailStr, Field
+# ==============================
+# Error Models
+# ==============================
 
 class ErrorDetail(BaseModel):
     field: Optional[str] = None
@@ -14,8 +17,16 @@ class ErrorResponse(BaseModel):
     message: str
     details: Optional[List[ErrorDetail]] = None
 
-class APIResponse(BaseModel):
+
+# ==============================
+# Generic API Response
+# ==============================
+
+T = TypeVar("T")
+
+
+class APIResponse(GenericModel, Generic[T]):
     success: bool
-    data: Optional[Any] = None
+    data: Optional[T] = None
     message: Optional[str] = None
     error: Optional[ErrorResponse] = None

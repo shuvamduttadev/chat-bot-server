@@ -5,7 +5,6 @@ from sqlalchemy.orm import Mapped
 from sqlmodel import SQLModel, Field, Relationship
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.schemas.chatbot_behavior_settings import ChatbotBehaviorSettings   
-# from app.schemas.chatbot_window_settings import ChatbotWindowSettings
 from app.schemas.chatbot_limits import ChatbotLimits
 from app.schemas.chatbot_analytics_settings import ChatbotAnalyticsSettings
 if TYPE_CHECKING:

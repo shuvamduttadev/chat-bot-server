@@ -20,6 +20,10 @@ from app.types.chatbot_types import (
     ChatbotUpdateRequest,
 )
 
+from app.types.api_response_types import ( 
+    APIResponse
+)
+
 router = APIRouter(prefix="/chatbots", tags=["Chatbots"])
 
 
@@ -49,13 +53,17 @@ def _get_owned_chatbot(
 # ----------------------------
 # List Chatbots
 # ----------------------------
-@router.get("", response_model=List[ChatbotResponse])
+@router.get("", response_model=APIResponse[List[ChatbotResponse]], response_model_exclude_none=True)
 def get_chatbots(
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):
     chatbots = list_chatbots(session, user_id=user_id)
-    return chatbots
+    return APIResponse(
+        success=True,
+        message="Chatbots retrieved successfully",
+        data=chatbots,
+    )
 
 
 # ----------------------------
@@ -63,63 +71,72 @@ def get_chatbots(
 # ----------------------------
 @router.post(
     "",
-    response_model=ChatbotResponse,
+    response_model=APIResponse[ChatbotResponse],
     status_code=status.HTTP_201_CREATED,
+    response_model_exclude_none=True
 )
 def create_chatbot_route(
     payload: Annotated[ChatbotCreateRequest, Form()],
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):
+    print("Payload received in create_chatbot_route:", payload)
+    print("User ID in create_chatbot_route:", user_id)
     chatbot = create_chatbot(
         session=session,
         user_id=user_id,
         **payload.model_dump(),
     )
-    return chatbot
-
+    return APIResponse(
+        success=True,
+        message="Chatbot created successfully",
+        data=chatbot,
+    )
 
 # ----------------------------
 # Get Single Chatbot
 # ----------------------------
-@router.get("/{chatbot_id}", response_model=ChatbotResponse)
+@router.get("/{chatbot_id}", response_model=APIResponse[ChatbotResponse], response_model_exclude_none=True)
 def get_chatbot(
     chatbot_id: uuid.UUID,
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):
-    return _get_owned_chatbot(session, chatbot_id, user_id)
-
+    return APIResponse(
+        success=True,
+        message="Chatbot retrieved successfully",
+        data=_get_owned_chatbot(session, chatbot_id, user_id),
+    )
 
 # ----------------------------
 # Update Chatbot
 # ----------------------------
-@router.patch("/{chatbot_id}", response_model=ChatbotResponse)
-def update_chatbot_route(
-    chatbot_id: uuid.UUID,
-    payload: ChatbotUpdateRequest,
-    user_id: uuid.UUID = Depends(get_current_user_id),
-    session: Session = Depends(get_session),
-):
-    chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
+# @router.patch("/{chatbot_id}", response_model=ChatbotResponse)
+# def update_chatbot_route(
+#     chatbot_id: uuid.UUID,
+#     payload: ChatbotUpdateRequest,
+#     user_id: uuid.UUID = Depends(get_current_user_id),
+#     session: Session = Depends(get_session),
+# ):
+#     chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
 
-    updated = update_chatbot(
-        session,
-        chatbot,
-        payload.model_dump(exclude_unset=True),
-    )
+#     updated = update_chatbot(
+#         session,
+#         chatbot,
+#         payload.model_dump(exclude_unset=True),
+#     )
 
-    return updated
+#     return updated
 
 
-# ----------------------------
-# Delete (Archive) Chatbot
-# ----------------------------
-@router.delete("/{chatbot_id}", response_model=ChatbotResponse)
-def delete_chatbot(
-    chatbot_id: uuid.UUID,
-    user_id: uuid.UUID = Depends(get_current_user_id),
-    session: Session = Depends(get_session),
-):
-    chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
-    return archive_chatbot(session, chatbot)
+# # ----------------------------
+# # Delete (Archive) Chatbot
+# # ----------------------------
+# @router.delete("/{chatbot_id}", response_model=ChatbotResponse)
+# def delete_chatbot(
+#     chatbot_id: uuid.UUID,
+#     user_id: uuid.UUID = Depends(get_current_user_id),
+#     session: Session = Depends(get_session),
+# ):
+#     chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
+#     return archive_chatbot(session, chatbot)

@@ -1,5 +1,5 @@
 # app/services/chatbot_services.py
-import re
+
 import secrets
 import uuid
 from datetime import datetime, timezone
@@ -11,16 +11,27 @@ from app.schemas.chatbot import Chatbot
 from app.schemas.chatbot_conversations import ChatbotConversation
 from app.schemas.chatbot_messages import ChatbotMessage
 
+
 # ============================================================
-# Utility Functions
+# Utility Helpers
 # ============================================================
 
 def _generate_api_key() -> str:
-    """Generate secure API key."""
+    """
+    Generate a secure API key for chatbot authentication.
+    """
     return secrets.token_urlsafe(32)
 
+
+def _utc_now() -> datetime:
+    """
+    Return current UTC time.
+    """
+    return datetime.now(timezone.utc)
+
+
 # ============================================================
-# Chatbot CRUD
+# Chatbot CRUD Operations
 # ============================================================
 
 def create_chatbot(
@@ -28,16 +39,19 @@ def create_chatbot(
     *,
     user_id: uuid.UUID,
     name: str,
-    slug: Optional[str] = None,
-    **extra_fields: Any,
+    model_name: Optional[str] = None,
+    model_provider: Optional[str] = None,
 ) -> Chatbot:
-    """Create a new chatbot."""
+    """
+    Create a new chatbot for a user.
+    """
 
     chatbot = Chatbot(
         user_id=user_id,
         name=name,
         api_key=_generate_api_key(),
-        **extra_fields,
+        model_name=model_name,
+        model_provider=model_provider,
     )
 
     session.add(chatbot)
@@ -51,7 +65,9 @@ def get_chatbot_by_id(
     session: Session,
     chatbot_id: uuid.UUID,
 ) -> Optional[Chatbot]:
-    """Fetch chatbot by ID."""
+    """
+    Fetch a chatbot by its ID.
+    """
     return session.get(Chatbot, chatbot_id)
 
 
@@ -60,13 +76,17 @@ def list_chatbots(
     *,
     user_id: Optional[uuid.UUID] = None,
 ) -> list[Chatbot]:
-    """List active chatbots."""
+    """
+    List all active (non-deleted) chatbots.
+    Optionally filter by user_id.
+    """
+
     statement = select(Chatbot).where(Chatbot.deleted_at.is_(None))
 
     if user_id:
         statement = statement.where(Chatbot.user_id == user_id)
 
-    return list(session.exec(statement).all())
+    return list(session.exec(statement))
 
 
 def update_chatbot(
@@ -74,15 +94,16 @@ def update_chatbot(
     chatbot: Chatbot,
     updates: Dict[str, Any],
 ) -> Chatbot:
-    """Update chatbot fields."""
+    """
+    Update chatbot fields dynamically.
+    Only non-null values will be applied.
+    """
 
-    for key, value in updates.items():
-        if value is None:
-            continue
+    for field, value in updates.items():
+        if value is not None and hasattr(chatbot, field):
+            setattr(chatbot, field, value)
 
-        setattr(chatbot, key, value)
-
-    chatbot.updated_at = datetime.now(timezone.utc)
+    chatbot.updated_at = _utc_now()
     chatbot.config_version = (chatbot.config_version or 1) + 1
 
     session.add(chatbot)
@@ -96,11 +117,13 @@ def archive_chatbot(
     session: Session,
     chatbot: Chatbot,
 ) -> Chatbot:
-    """Soft delete chatbot."""
+    """
+    Soft delete (archive) a chatbot.
+    """
 
     chatbot.status = "archived"
-    chatbot.deleted_at = datetime.now(timezone.utc)
-    chatbot.updated_at = datetime.now(timezone.utc)
+    chatbot.deleted_at = _utc_now()
+    chatbot.updated_at = _utc_now()
 
     session.add(chatbot)
     session.commit()
@@ -110,7 +133,7 @@ def archive_chatbot(
 
 
 # ============================================================
-# Conversations
+# Conversation Management
 # ============================================================
 
 def get_or_create_conversation(
@@ -120,7 +143,9 @@ def get_or_create_conversation(
     session_id: str,
     user_identifier: Optional[str] = None,
 ) -> ChatbotConversation:
-    """Find or create a conversation."""
+    """
+    Retrieve an existing conversation or create a new one.
+    """
 
     statement = select(ChatbotConversation).where(
         ChatbotConversation.chatbot_id == chatbot_id,
@@ -130,13 +155,16 @@ def get_or_create_conversation(
     conversation = session.exec(statement).first()
 
     if conversation:
+        # Update user_identifier if provided and missing
         if user_identifier and not conversation.user_identifier:
             conversation.user_identifier = user_identifier
             session.add(conversation)
             session.commit()
             session.refresh(conversation)
+
         return conversation
 
+    # Create new conversation
     conversation = ChatbotConversation(
         chatbot_id=chatbot_id,
         session_id=session_id,
@@ -151,7 +179,7 @@ def get_or_create_conversation(
 
 
 # ============================================================
-# Messages
+# Message Management
 # ============================================================
 
 def add_message(
@@ -163,7 +191,9 @@ def add_message(
     token_count: Optional[int] = None,
     response_time_ms: Optional[int] = None,
 ) -> ChatbotMessage:
-    """Add a message to conversation."""
+    """
+    Add a message to a conversation.
+    """
 
     message = ChatbotMessage(
         conversation_id=conversation_id,
@@ -187,7 +217,9 @@ def list_messages(
     limit: int = 200,
     offset: int = 0,
 ) -> list[ChatbotMessage]:
-    """Fetch messages in chronological order."""
+    """
+    Fetch conversation messages in chronological order.
+    """
 
     statement = (
         select(ChatbotMessage)
@@ -197,4 +229,4 @@ def list_messages(
         .limit(limit)
     )
 
-    return list(session.exec(statement).all())
+    return list(session.exec(statement))
