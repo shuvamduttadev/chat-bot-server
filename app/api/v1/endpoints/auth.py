@@ -5,7 +5,9 @@ from fastapi import APIRouter, Body, Depends, Form, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
+from app.api.v1.deps import get_current_user_id
 from app.db.session import get_session
+from app.schemas import user
 from app.schemas.user import User
 from app.services.auth_services import (
     authenticate_user,
@@ -108,17 +110,40 @@ async def login(payload: Annotated[LoginRequest, Form()], session: Session = Dep
         data=build_token_response(user),
     )
 
+@router.get("/me", response_model=APIResponse, status_code=status.HTTP_200_OK, response_model_exclude_none=True)
+async def get_current_user(current_user_id:str = Depends(get_current_user_id), session: Session = Depends(get_session)):
+    user = session.exec(select(User).where(User.id == current_user_id)).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    
+    return APIResponse(
+        success=True,
+        message="Current user retrieved successfully",
+        data=user_response(user),
+    )
 
-# @router.post("/token", response_model=AuthTokenResponse)
-# async def token(
-#     form_data: OAuth2PasswordRequestForm = Depends(),
-#     session: Session = Depends(get_session),
-# ):
-#     # OAuth2PasswordRequestForm uses "username" field; we treat it as email.
-#     user = authenticate_user(session, form_data.username, form_data.password)
-#     if not user:
-#         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
-#     return _build_token_response(user)
+@router.post("/token")
+async def token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    session: Session = Depends(get_session),
+):
+    user = authenticate_user(session, form_data.username, form_data.password)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password."
+        )
+
+    access_token = create_access_token(
+        user_id=str(user.id),
+        email=user.email
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer"
+    }
 
 
 # @router.post("/login/google", response_model=AuthTokenResponse)

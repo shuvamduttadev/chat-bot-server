@@ -25,57 +25,18 @@ from app.core.config import (
     SMTP_PORT,
     SMTP_USER,
 )
+from app.types.auth_types import (
+    JWTPayload
+)
 from app.schemas.user import User
 
 _GOOGLE_TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 
 password_hash = PasswordHash.recommended()
 
-# def _base64url_encode(data: bytes) -> str:
-#     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-# def _base64url_decode(data: str) -> bytes:
-#     padding = "=" * (-len(data) % 4)
-#     return base64.urlsafe_b64decode(data + padding)
-
-
-# def _sign_jwt(signing_input: bytes) -> bytes:
-#     return hmac.new(JWT_SECRET_KEY.encode("utf-8"), signing_input, hashlib.sha256).digest()
-
-
-# def _create_jwt(payload: Dict[str, Any]) -> str:
-#     header = {"alg": JWT_ALGORITHM, "typ": "JWT"}
-#     header_bytes = json.dumps(header, separators=(",", ":")).encode("utf-8")
-#     payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-#     signing_input = f"{_base64url_encode(header_bytes)}.{_base64url_encode(payload_bytes)}".encode("ascii")
-#     signature = _sign_jwt(signing_input)
-#     return f"{signing_input.decode('ascii')}.{_base64url_encode(signature)}"
-
-
-# def _decode_jwt(token: str) -> Dict[str, Any]:
-#     try:
-#         header_b64, payload_b64, signature_b64 = token.split(".")
-#     except ValueError:
-#         raise ValueError("Malformed token.")
-
-#     signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
-#     expected_signature = _sign_jwt(signing_input)
-#     signature = _base64url_decode(signature_b64)
-#     if not hmac.compare_digest(expected_signature, signature):
-#         raise ValueError("Invalid token signature.")
-
-#     payload_bytes = _base64url_decode(payload_b64)
-#     payload = json.loads(payload_bytes)
-#     exp = payload.get("exp")
-#     if not isinstance(exp, int) or datetime.now(timezone.utc).timestamp() > exp:
-#         raise ValueError("Token expired.")
-#     return payload
-
 
 def create_access_token(user_id: str, email: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
-
     payload = {
         "sub": user_id,
         "email": email,
@@ -96,10 +57,6 @@ def create_access_token(user_id: str, email: str) -> str:
 #     }
 #     return _create_jwt(payload)
 
-
-
-
-
 def normalize_email(email: str) -> str:
     return email.strip().lower()
 
@@ -117,11 +74,26 @@ def get_user_by_email(session: Session, email: str) -> Optional[User]:
     result = session.exec(statement).first()
     return result
 
-def verify_access_token(token: str, token_type: str) -> Dict[str, Any]:
-    payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-    if payload.get("type") != token_type:
-        raise ValueError("Invalid token type.")
-    return payload
+def verify_access_token(token: str, token_type: str) -> JWTPayload:
+    try:
+        decoded_payload = jwt.decode(
+            token,
+            JWT_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM],
+        )
+
+        validated_payload = JWTPayload.model_validate(decoded_payload)
+
+        if validated_payload.type != token_type:
+            raise ValueError("Invalid token type.")
+
+        return validated_payload
+
+    except jwt.ExpiredSignatureError:
+        raise ValueError("Token expired.")
+
+    except jwt.InvalidTokenError:
+        raise ValueError("Invalid token.")
 
 # def get_user_by_id(session: Session, user_id: str) -> Optional[User]:
 #     statement = select(User).where(User.id == user_id)

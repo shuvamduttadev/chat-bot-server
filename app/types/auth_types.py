@@ -1,5 +1,6 @@
+import datetime
 import uuid
-from typing import Optional
+from typing import Optional, Literal, Dict, Any
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -11,6 +12,11 @@ class UserResponse(BaseModel):
     is_active: bool
     is_verified: bool
 
+class JWTPayload(BaseModel):
+    sub: str
+    email: EmailStr
+    type: Literal["access", "refresh"]
+    exp: int
 
 class AuthTokenResponse(BaseModel):
     access_token: str
