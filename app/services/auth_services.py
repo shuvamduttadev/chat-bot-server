@@ -108,12 +108,8 @@ def create_password_hash(password: str) -> str:
     return password_hash.hash(password)
 
 
-# def verify_password(password: str, hashed: str) -> bool:
-#     if not hashed or "$" not in hashed:
-#         return False
-#     salt, expected_hash = hashed.split("$", 1)
-#     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
-#     return hmac.compare_digest(digest.hex(), expected_hash)
+def verify_password(password: str, hashed_password: str) -> bool:
+    return password_hash.verify(password, hashed_password)
 
 
 def get_user_by_email(session: Session, email: str) -> Optional[User]:
@@ -175,11 +171,11 @@ def create_user(session: Session, email: str, password: str, full_name: Optional
 #     return user
 
 
-# def authenticate_user(session: Session, email: str, password: str) -> Optional[User]:
-#     user = get_user_by_email(session, email)
-#     if not user or not verify_password(password, user.hashed_password):
-#         return None
-#     return user
+def authenticate_user(session: Session, email: str, password: str) -> Optional[User]:
+    user = get_user_by_email(session, email)
+    if not user or not verify_password(password, user.hashed_password):
+        return None
+    return user
 
 
 # def _send_email(recipient: str, subject: str, body: str) -> None:

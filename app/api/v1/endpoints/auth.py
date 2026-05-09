@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.db.session import get_session
 from app.schemas.user import User
 from app.services.auth_services import (
-    # authenticate_user,
+    authenticate_user,
     create_access_token,
     # create_or_get_google_user,
     create_password_hash,
@@ -55,25 +55,21 @@ def build_token_response(user: User) -> AuthTokenResponse:
         user=user_response(user),
     )
 
-
 # async def _login_payload(
 #     email: str = Form(...),
 #     password: str = Form(...),
 # ) -> LoginRequest:
 #     return LoginRequest(email=email, password=password)
 
-
 # async def _google_login_payload(
 #     id_token: str = Form(...),
 # ) -> GoogleLoginRequest:
 #     return GoogleLoginRequest(id_token=id_token)
 
-
 # async def _forgot_password_payload(
 #     email: str = Form(...),
 # ) -> ForgotPasswordRequest:
 #     return ForgotPasswordRequest(email=email)
-
 
 # async def _reset_password_payload(
 #     token: str = Form(...),
@@ -81,20 +77,14 @@ def build_token_response(user: User) -> AuthTokenResponse:
 # ) -> ResetPasswordRequest:
 #     return ResetPasswordRequest(token=token, new_password=new_password)
 
-
 # async def _verify_token_payload(
 #     token: str = Form(...),
 #     token_type: str = Form("access"),
 # ) -> VerifyTokenRequest:
 #     return VerifyTokenRequest(token=token, token_type=token_type)
 
-
-
 @router.post("/register", response_model=APIResponse, status_code=status.HTTP_201_CREATED, response_model_exclude_none=True)
-async def register(
-    payload: Annotated[RegisterRequest, Form()],
-    session: Session = Depends(get_session),
-):
+async def register(payload: Annotated[RegisterRequest, Form()],session: Session = Depends(get_session)):
     try:
         user = create_user(session, payload.email, payload.password, payload.full_name)
     except ValueError as exc:
@@ -106,24 +96,17 @@ async def register(
         data=build_token_response(user),
     )
 
-# @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
-# async def register(
-#     payload: RegisterRequest = Depends(_register_payload),
-#     session: Session = Depends(get_session),
-# ):
-#     try:
-#         user = create_user(session, payload.email, payload.password, payload.full_name)
-#     except ValueError as exc:
-#         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-#     return _build_token_response(user)
-
-
-# @router.post("/login", response_model=AuthTokenResponse)
-# async def login(payload: LoginRequest = Depends(_login_payload), session: Session = Depends(get_session)):
-#     user = authenticate_user(session, payload.email, payload.password)
-#     if not user:
-#         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
-#     return _build_token_response(user)
+@router.post("/login", response_model=APIResponse, status_code=status.HTTP_200_OK, response_model_exclude_none=True)
+async def login(payload: Annotated[LoginRequest, Form()], session: Session = Depends(get_session)):
+    user = authenticate_user(session, payload.email, payload.password)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+    
+    return APIResponse(
+        success=True,
+        message="Login successful",
+        data=build_token_response(user),
+    )
 
 
 # @router.post("/token", response_model=AuthTokenResponse)
