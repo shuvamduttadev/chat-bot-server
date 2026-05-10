@@ -111,32 +111,40 @@ def get_chatbot(
 # ----------------------------
 # Update Chatbot
 # ----------------------------
-# @router.patch("/{chatbot_id}", response_model=ChatbotResponse)
-# def update_chatbot_route(
-#     chatbot_id: uuid.UUID,
-#     payload: ChatbotUpdateRequest,
-#     user_id: uuid.UUID = Depends(get_current_user_id),
-#     session: Session = Depends(get_session),
-# ):
-#     chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
+@router.put("/{chatbot_id}", response_model=APIResponse[ChatbotResponse],status_code=status.HTTP_200_OK, response_model_exclude_none=True)
+def update_chatbot_route(
+    chatbot_id: uuid.UUID,
+    payload: Annotated[ChatbotUpdateRequest, Form()],
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
 
-#     updated = update_chatbot(
-#         session,
-#         chatbot,
-#         payload.model_dump(exclude_unset=True),
-#     )
+    updated = update_chatbot(
+        session,
+        chatbot,
+        payload.model_dump(exclude_unset=True),
+    )
 
-#     return updated
+    return APIResponse(
+        success=True,
+        message="Chatbot updated successfully",
+        data=updated,
+    )
 
 
-# # ----------------------------
-# # Delete (Archive) Chatbot
-# # ----------------------------
-# @router.delete("/{chatbot_id}", response_model=ChatbotResponse)
-# def delete_chatbot(
-#     chatbot_id: uuid.UUID,
-#     user_id: uuid.UUID = Depends(get_current_user_id),
-#     session: Session = Depends(get_session),
-# ):
-#     chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
-#     return archive_chatbot(session, chatbot)
+# ----------------------------
+# Delete (Archive) Chatbot
+# ----------------------------
+@router.delete("/{chatbot_id}", response_model=APIResponse[ChatbotResponse])
+def delete_chatbot(
+    chatbot_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    chatbot = _get_owned_chatbot(session, chatbot_id, user_id)
+    return APIResponse(
+        success=True,
+        message="Chatbot deleted successfully",
+        data=archive_chatbot(session, chatbot),
+    )
