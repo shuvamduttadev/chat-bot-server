@@ -89,7 +89,6 @@ async def root() -> dict[str, str]:
     return {"status": "ok", "service": APP_NAME, "version": API_VERSION}
 
 
-
 # class Colors(BaseModel):
 #     primary: str
 #     primaryDark: str
