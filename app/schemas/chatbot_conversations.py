@@ -20,4 +20,5 @@ class ChatbotConversation(SQLModel, table=True):
 
     started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     last_message_at: Optional[datetime] = None  # MISSING — updated after every message
+    is_complete: bool = Field(default=True)
     ended_at: Optional[datetime] = None

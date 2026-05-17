@@ -1,11 +1,12 @@
+import asyncio
 import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session
 
-from app.db.session import get_session
-from app.services.chatbot_services import get_chatbot_by_id
+from app.db.session import engine, get_session
+from app.services.chatbot_services import get_chatbot_by_id, add_message, list_messages
 from app.services.widget_services import (
     register_widget,
     verify_widget_token,
@@ -27,7 +28,13 @@ from app.types.widget_types import (
     ConversationStartResponse,
     ConversationListResponse,
     ConversationListItem,
+    MessageSendRequest,
+    MessageSendResponse,
 )
+from app.core.config import OPENAI_MODEL
+from app.services.pusher_services import pusher_trigger
+from app.services.streaming import stream_chat
+from app.services.context import build_llm_messages
 
 router = APIRouter(prefix="/chatbot/widgets", tags=["Widget"])
 
@@ -206,6 +213,101 @@ def list_conversations_route(
         success=True,
         data=ConversationListResponse(conversations=items),
     )
+
+
+@router.post(
+    "/message/send",
+    response_model=APIResponse[MessageSendResponse],
+    response_model_exclude_none=True,
+)
+async def send_widget_message(
+    payload: MessageSendRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get("widget_token")
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Widget token required.")
+
+    widget_id, is_valid = verify_widget_token(
+        session,
+        token=token,
+        expected_chatbot_id=payload.chatbot_id,
+    )
+
+    if not is_valid or not widget_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid widget token.")
+
+    # validate conversation exists and belongs to widget
+    from app.schemas.chatbot_conversations import ChatbotConversation
+    conversation = session.get(ChatbotConversation, payload.conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+
+    if str(conversation.widget_id) != str(widget_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation.")
+
+    if getattr(conversation, "status", "active") != "active":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Conversation is not active.")
+
+    # insert user message
+    message = add_message(session, conversation_id=conversation.id, role="user", content=payload.message)
+
+    # mark conversation as incomplete and update last_message_at
+    from datetime import datetime, timezone
+    conversation.last_message_at = datetime.now(timezone.utc)
+    conversation.is_complete = False
+    session.add(conversation)
+    session.commit()
+
+    # background LLM streaming task
+    async def _stream_and_publish_for_widget(conversation_id: uuid.UUID, chatbot_id: uuid.UUID, message_id: uuid.UUID):
+        from sqlmodel import Session as SQLSession
+
+        channel_name = f"private-session-{conversation_id}"
+        assistant_chunks: list[str] = []
+
+        with SQLSession(engine) as bg_sess:
+            messages = list_messages(bg_sess, conversation_id=conversation_id, limit=500, offset=0)
+            turns = [{"role": m.role, "content": m.content or ""} for m in messages]
+            llm_messages = build_llm_messages(turns)
+
+        pusher_trigger(
+            channel=channel_name,
+            event="status",
+            data={"type": "status", "message": "connected", "chatbot_id": str(chatbot_id), "conversation_id": str(conversation_id)},
+        )
+
+        try:
+            async for delta in stream_chat(llm_messages, payload.model if (getattr(payload, 'model', None)) else OPENAI_MODEL):
+                assistant_chunks.append(delta)
+                pusher_trigger(
+                    channel=channel_name,
+                    event="message.chunk",
+                    data={"message_id": str(message_id), "chunk": delta, "is_final": False},
+                )
+
+        except Exception as exc:
+            pusher_trigger(channel=channel_name, event="message.chunk", data={"message_id": str(message_id), "chunk": "", "is_final": True})
+        else:
+            assistant_text = "".join(assistant_chunks).strip()
+            if assistant_text:
+                with SQLSession(engine) as bg_sess:
+                    add_message(bg_sess, conversation_id=conversation_id, role="assistant", content=assistant_text)
+                    # mark conversation complete and update last_message_at
+                    conv = bg_sess.get(ChatbotConversation, conversation_id)
+                    if conv:
+                        from datetime import datetime, timezone
+                        conv.last_message_at = datetime.now(timezone.utc)
+                        conv.is_complete = True
+                        bg_sess.add(conv)
+                        bg_sess.commit()
+
+            pusher_trigger(channel=channel_name, event="message.chunk", data={"message_id": str(message_id), "chunk": "", "is_final": True})
+
+    asyncio.create_task(_stream_and_publish_for_widget(conversation.id, payload.chatbot_id, message.id))
+
+    return APIResponse(success=True, data=MessageSendResponse(message_id=message.id, status="processing"))
 
 
 @router.get("/{chatbot_id}/config", response_model=APIResponse[ChatbotDetailsResponse])

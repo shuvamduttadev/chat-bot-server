@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import AsyncIterator, Dict, List
 
-from ..core.logger import logger
-from ..core.openai_client import get_client
+from app.core.logger import logger
+from app.core.openai_client import get_client
 
 
 async def stream_chat(messages: List[Dict], model: str) -> AsyncIterator[str]:

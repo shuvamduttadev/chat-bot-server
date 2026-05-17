@@ -80,6 +80,17 @@ class ConversationListItem(BaseModel):
     ended_at: Optional[int] = None
 
 
+class MessageSendRequest(BaseModel):
+    chatbot_id: uuid.UUID
+    conversation_id: uuid.UUID
+    message: str
+
+
+class MessageSendResponse(BaseModel):
+    message_id: uuid.UUID
+    status: str
+
+
 class ConversationListResponse(BaseModel):
     conversations: list[ConversationListItem]
 

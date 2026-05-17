@@ -15,9 +15,6 @@ class ChatbotMessage(SQLModel, table=True):
     conversation_id: uuid.UUID = Field(foreign_key="chatbot_conversations.id", index=True)
     role: str  # user | assistant
     content: Optional[str] = None  # nullable — message might be attachment only
-
-    is_complete: bool = Field(default=False)
-
     # attachments
     attachments: Optional[list[dict]] = Field(default=None, sa_column=Column(JSONB))
 
