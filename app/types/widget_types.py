@@ -68,8 +68,6 @@ class ConversationStartRequest(BaseModel):
 
 class ConversationStartResponse(BaseModel):
     conversation_id: uuid.UUID
-    conversation_token: str
-    expires_at: int
 
 
 class ConversationListItem(BaseModel):

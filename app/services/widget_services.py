@@ -195,31 +195,12 @@ def register_widget(
     return widget, token, exp
 
 
-CONVERSATION_TOKEN_EXPIRE_MINUTES = 60
-
-
-def create_conversation_token(*, conversation_id: uuid.UUID, widget_id: uuid.UUID) -> tuple[str, int]:
-    now = _utc_now()
-    exp = now + timedelta(minutes=CONVERSATION_TOKEN_EXPIRE_MINUTES)
-    
-    payload = {
-        "conversation_id": str(conversation_id),
-        "widget_id": str(widget_id),
-        "token_type": "conversation",
-        "iat": int(now.timestamp()),
-        "exp": int(exp.timestamp()),
-    }
-    
-    token = jwt.encode(payload, WIDGET_SECRET_KEY, algorithm=WIDGET_JWT_ALGORITHM)
-    return token, payload["exp"]
-
-
 def create_conversation_for_widget(
     session: Session,
     *,
     widget_id: uuid.UUID,
     chatbot_id: uuid.UUID,
-) -> tuple[ChatbotConversation, str, int]:
+) -> ChatbotConversation:
     widget = session.get(ChatbotWidget, widget_id)
     if not widget:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Widget not found.")
@@ -243,9 +224,7 @@ def create_conversation_for_widget(
     session.commit()
     session.refresh(conversation)
     
-    token, exp = create_conversation_token(conversation_id=conversation.id, widget_id=widget_id)
-    
-    return conversation, token, exp
+    return conversation
 
 
 def get_conversations_by_widget(

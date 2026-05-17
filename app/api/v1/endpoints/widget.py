@@ -143,7 +143,7 @@ def start_conversation_route(
             detail="Invalid widget token.",
         )
 
-    conversation, conv_token, exp = create_conversation_for_widget(
+    conversation = create_conversation_for_widget(
         session,
         widget_id=widget_id,
         chatbot_id=payload.chatbot_id,
@@ -154,8 +154,6 @@ def start_conversation_route(
         message="Conversation started successfully",
         data=ConversationStartResponse(
             conversation_id=conversation.id,
-            conversation_token=conv_token,
-            expires_at=exp,
         ),
     )
 
