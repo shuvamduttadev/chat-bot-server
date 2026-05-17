@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 from app.core.config import WIDGET_JWT_ALGORITHM, WIDGET_SECRET_KEY, WIDGET_TOKEN_EXPIRE_DAYS
 from app.schemas.chatbot_widget import ChatbotWidget
 from app.schemas.chatbot_widget_token_registry import WidgetTokenRegistry
+from app.schemas.chatbot_conversations import ChatbotConversation
 from app.services.chatbot_services import get_chatbot_by_id
 
 
@@ -192,4 +193,66 @@ def register_widget(
     session.commit()
     
     return widget, token, exp
+
+
+CONVERSATION_TOKEN_EXPIRE_MINUTES = 60
+
+
+def create_conversation_token(*, conversation_id: uuid.UUID, widget_id: uuid.UUID) -> tuple[str, int]:
+    now = _utc_now()
+    exp = now + timedelta(minutes=CONVERSATION_TOKEN_EXPIRE_MINUTES)
+    
+    payload = {
+        "conversation_id": str(conversation_id),
+        "widget_id": str(widget_id),
+        "token_type": "conversation",
+        "iat": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
+    }
+    
+    token = jwt.encode(payload, WIDGET_SECRET_KEY, algorithm=WIDGET_JWT_ALGORITHM)
+    return token, payload["exp"]
+
+
+def create_conversation_for_widget(
+    session: Session,
+    *,
+    widget_id: uuid.UUID,
+    chatbot_id: uuid.UUID,
+) -> tuple[ChatbotConversation, str, int]:
+    widget = session.get(ChatbotWidget, widget_id)
+    if not widget:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Widget not found.")
+    
+    if widget.is_blocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget is blocked.")
+    
+    if str(widget.chatbot_id) != str(chatbot_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Widget does not belong to the expected chatbot.",
+        )
+    
+    conversation = ChatbotConversation(
+        chatbot_id=chatbot_id,
+        widget_id=widget_id,
+        status="active",
+    )
+    
+    session.add(conversation)
+    session.commit()
+    session.refresh(conversation)
+    
+    token, exp = create_conversation_token(conversation_id=conversation.id, widget_id=widget_id)
+    
+    return conversation, token, exp
+
+
+def get_conversations_by_widget(
+    session: Session,
+    *,
+    widget_id: uuid.UUID,
+) -> list[ChatbotConversation]:
+    statement = select(ChatbotConversation).where(ChatbotConversation.widget_id == widget_id)
+    return list(session.exec(statement))
 

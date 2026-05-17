@@ -6,7 +6,12 @@ from sqlmodel import Session
 
 from app.db.session import get_session
 from app.services.chatbot_services import get_chatbot_by_id
-from app.services.widget_services import register_widget, verify_widget_token
+from app.services.widget_services import (
+    register_widget,
+    verify_widget_token,
+    create_conversation_for_widget,
+    get_conversations_by_widget,
+)
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.core.config import FRONTEND_URL, WIDGET_TOKEN_EXPIRE_DAYS
 from app.types.api_response_types import APIResponse
@@ -18,6 +23,10 @@ from app.types.widget_types import (
     WidgetRegisterRequest,
     WidgetRegisterResponse,
     WidgetVerifyResponse,
+    ConversationStartRequest,
+    ConversationStartResponse,
+    ConversationListResponse,
+    ConversationListItem,
 )
 
 router = APIRouter(prefix="/chatbot/widgets", tags=["Widget"])
@@ -102,6 +111,102 @@ def verify_widget_route(
     return APIResponse(
         success=True,
         data=WidgetVerifyResponse(widget_id=widget_id, is_valid=is_valid),
+    )
+
+
+@router.post(
+    "/conversation/start",
+    response_model=APIResponse[ConversationStartResponse],
+    response_model_exclude_none=True,
+)
+def start_conversation_route(
+    payload: ConversationStartRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get("widget_token")
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Widget token required.",
+        )
+
+    widget_id, is_valid = verify_widget_token(
+        session,
+        token=token,
+        expected_chatbot_id=payload.chatbot_id,
+    )
+
+    if not is_valid or not widget_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid widget token.",
+        )
+
+    conversation, conv_token, exp = create_conversation_for_widget(
+        session,
+        widget_id=widget_id,
+        chatbot_id=payload.chatbot_id,
+    )
+
+    return APIResponse(
+        success=True,
+        message="Conversation started successfully",
+        data=ConversationStartResponse(
+            conversation_id=conversation.id,
+            conversation_token=conv_token,
+            expires_at=exp,
+        ),
+    )
+
+
+@router.get(
+    "/conversations",
+    response_model=APIResponse[ConversationListResponse],
+    response_model_exclude_none=False,
+)
+def list_conversations_route(
+    chatbot_id: uuid.UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get("widget_token")
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Widget token required.",
+        )
+
+    widget_id, is_valid = verify_widget_token(
+        session,
+        token=token,
+        expected_chatbot_id=chatbot_id,
+    )
+
+    if not is_valid or not widget_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid widget token.",
+        )
+
+    conversations = get_conversations_by_widget(session, widget_id=widget_id)
+    
+    items = [
+        ConversationListItem(
+            id=conv.id,
+            chatbot_id=conv.chatbot_id,
+            title=conv.title,
+            status=conv.status,
+            started_at=int(conv.started_at.timestamp()),
+            last_message_at=int(conv.last_message_at.timestamp()) if conv.last_message_at else None,
+            ended_at=int(conv.ended_at.timestamp()) if conv.ended_at else None,
+        )
+        for conv in conversations
+    ]
+
+    return APIResponse(
+        success=True,
+        data=ConversationListResponse(conversations=items),
     )
 
 

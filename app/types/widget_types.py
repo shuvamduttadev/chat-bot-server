@@ -61,3 +61,27 @@ class ChatbotDetailsResponse(BaseModel):
     widget: ChatbotConfigWidget
     features: ChatbotConfigFeatures
 
+
+class ConversationStartRequest(BaseModel):
+    chatbot_id: uuid.UUID
+
+
+class ConversationStartResponse(BaseModel):
+    conversation_id: uuid.UUID
+    conversation_token: str
+    expires_at: int
+
+
+class ConversationListItem(BaseModel):
+    id: uuid.UUID
+    chatbot_id: uuid.UUID
+    title: Optional[str] = None
+    status: str
+    started_at: int
+    last_message_at: Optional[int] = None
+    ended_at: Optional[int] = None
+
+
+class ConversationListResponse(BaseModel):
+    conversations: list[ConversationListItem]
+
