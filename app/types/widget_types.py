@@ -1,4 +1,5 @@
 import uuid
+from typing import Optional
 from pydantic import BaseModel
 
 
@@ -11,6 +12,11 @@ class WidgetRegisterResponse(BaseModel):
     chatbot_id: uuid.UUID
     widget_token: str
     expires_at: int
+
+
+class WidgetVerifyResponse(BaseModel):
+    widget_id: Optional[uuid.UUID] = None
+    is_valid: bool
 
 
 class ChatbotConfigColors(BaseModel):

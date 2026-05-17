@@ -1,18 +1,24 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session
 
 from app.db.session import get_session
-from app.services.widget_services import register_widget
 from app.services.chatbot_services import get_chatbot_by_id
+from app.services.widget_services import register_widget, verify_widget_token
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
-from app.core.config import FRONTEND_URL
-from app.types.widget_types import ChatbotDetailsResponse, ChatbotConfigColors, ChatbotConfigWidget, ChatbotConfigFeatures
-from fastapi import HTTPException, status
+from app.core.config import FRONTEND_URL, WIDGET_TOKEN_EXPIRE_DAYS
 from app.types.api_response_types import APIResponse
-from app.types.widget_types import WidgetRegisterRequest, WidgetRegisterResponse
+from app.types.widget_types import (
+    ChatbotConfigFeatures,
+    ChatbotConfigWidget,
+    ChatbotConfigColors,
+    ChatbotDetailsResponse,
+    WidgetRegisterRequest,
+    WidgetRegisterResponse,
+    WidgetVerifyResponse,
+)
 
 router = APIRouter(prefix="/chatbot/widgets", tags=["Widget"])
 
@@ -38,6 +44,7 @@ def _get_client_ip(request: Request) -> Optional[str]:
 def register_widget_route(
     payload: WidgetRegisterRequest,
     request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ):
     widget, token, exp = register_widget(
@@ -45,6 +52,16 @@ def register_widget_route(
         chatbot_id=payload.chatbot_id,
         ip_address=_get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
+    )
+
+    response.set_cookie(
+        key="widget_token",
+        value=token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=WIDGET_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
 
     return APIResponse(
@@ -58,6 +75,34 @@ def register_widget_route(
         ),
     )
 
+
+@router.get(
+    "/{chatbot_id}/verify",
+    response_model=APIResponse[WidgetVerifyResponse],
+    response_model_exclude_none=True,
+)
+def verify_widget_route(
+    chatbot_id: uuid.UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get("widget_token")
+    if not token:
+        return APIResponse(
+            success=True,
+            data=WidgetVerifyResponse(widget_id=None, is_valid=False),
+        )
+
+    widget_id, is_valid = verify_widget_token(
+        session,
+        token=token,
+        expected_chatbot_id=chatbot_id,
+    )
+
+    return APIResponse(
+        success=True,
+        data=WidgetVerifyResponse(widget_id=widget_id, is_valid=is_valid),
+    )
 
 
 @router.get("/{chatbot_id}/config", response_model=APIResponse[ChatbotDetailsResponse])
