@@ -32,6 +32,11 @@ JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 JWT_RESET_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_RESET_TOKEN_EXPIRE_MINUTES", "60"))
 
+# Widget auth (frontend mounted widget -> backend register)
+WIDGET_SECRET_KEY = os.getenv("WIDGET_SECRET_KEY", "change-me-in-production")
+WIDGET_JWT_ALGORITHM = os.getenv("WIDGET_JWT_ALGORITHM", "HS256")
+WIDGET_TOKEN_EXPIRE_DAYS = int(os.getenv("WIDGET_TOKEN_EXPIRE_DAYS", "30"))
+
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
 SMTP_HOST = os.getenv("SMTP_HOST", "")

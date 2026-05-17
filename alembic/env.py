@@ -5,7 +5,7 @@ from sqlalchemy import String
 from sqlmodel import SQLModel
 from sqlmodel.sql.sqltypes import AutoString
 
-from app.db.session import DATABASE_URL
+from app.core.config import DATABASE_URL
 from app.db.base import *  # import all models so metadata loads
 
 config = context.config
