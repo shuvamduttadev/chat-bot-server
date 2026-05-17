@@ -1,7 +1,7 @@
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Union
 
 import jwt
 from fastapi import HTTPException, status
@@ -47,12 +47,12 @@ def _parse_user_agent(user_agent: str) -> Tuple[Optional[str], Optional[str]]:
     return browser, os_name
 
 
-def create_widget_token(*, widget_id: str, chatbot_id: uuid.UUID) -> tuple[str, int]:
+def create_widget_token(*, widget_id: Union[uuid.UUID, str], chatbot_id: uuid.UUID) -> tuple[str, int]:
     now = _utc_now()
     exp = now + timedelta(days=WIDGET_TOKEN_EXPIRE_DAYS)
 
     payload = {
-        "widget_id": widget_id,
+        "widget_id": str(widget_id),
         "chatbot_id": str(chatbot_id),
         "token_type": "widget",
         "iat": int(now.timestamp()),

@@ -7,7 +7,7 @@ class WidgetRegisterRequest(BaseModel):
 
 
 class WidgetRegisterResponse(BaseModel):
-    widget_id: str
+    widget_id: uuid.UUID
     chatbot_id: uuid.UUID
     widget_token: str
     expires_at: int
