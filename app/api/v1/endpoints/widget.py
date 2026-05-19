@@ -53,7 +53,7 @@ def _get_client_ip(request: Request) -> Optional[str]:
 
 
 @router.post(
-    "/register",
+    "/mount",
     response_model=APIResponse[WidgetRegisterResponse],
     response_model_exclude_none=True,
 )
@@ -68,6 +68,7 @@ def register_widget_route(
         chatbot_id=payload.chatbot_id,
         ip_address=_get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
+        cookies=request.cookies
     )
 
     response.set_cookie(
@@ -92,33 +93,33 @@ def register_widget_route(
     )
 
 
-@router.get(
-    "/{chatbot_id}/verify",
-    response_model=APIResponse[WidgetVerifyResponse],
-    response_model_exclude_none=True,
-)
-def verify_widget_route(
-    chatbot_id: uuid.UUID,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    token = request.cookies.get("widget_token")
-    if not token:
-        return APIResponse(
-            success=True,
-            data=WidgetVerifyResponse(widget_id=None, is_valid=False),
-        )
+# @router.get(
+#     "/{chatbot_id}/verify",
+#     response_model=APIResponse[WidgetVerifyResponse],
+#     response_model_exclude_none=True,
+# )
+# def verify_widget_route(
+#     chatbot_id: uuid.UUID,
+#     request: Request,
+#     session: Session = Depends(get_session),
+# ):
+#     token = request.cookies.get("widget_token")
+#     if not token:
+#         return APIResponse(
+#             success=True,
+#             data=WidgetVerifyResponse(widget_id=None, is_valid=False),
+#         )
 
-    widget_id, is_valid = verify_widget_token(
-        session,
-        token=token,
-        expected_chatbot_id=chatbot_id,
-    )
+#     widget_id, is_valid = verify_widget_token(
+#         session,
+#         token=token,
+#         expected_chatbot_id=chatbot_id,
+#     )
 
-    return APIResponse(
-        success=True,
-        data=WidgetVerifyResponse(widget_id=widget_id, is_valid=is_valid),
-    )
+#     return APIResponse(
+#         success=True,
+#         data=WidgetVerifyResponse(widget_id=widget_id, is_valid=is_valid),
+#     )
 
 
 @router.post(

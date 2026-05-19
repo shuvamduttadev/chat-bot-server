@@ -15,7 +15,7 @@ class ChatbotWidget(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     chatbot_id: uuid.UUID = Field(foreign_key="chatbots.id", index=True)
-    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    user_id: Optional[uuid.UUID] = Field(foreign_key="users.id", index=True)
 
     ip_address: Optional[str] = Field(default=None, max_length=45)
     user_agent: Optional[str] = Field(default=None)
