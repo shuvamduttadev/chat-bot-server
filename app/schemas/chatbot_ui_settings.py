@@ -68,3 +68,71 @@ class ChatbotUISettings(SQLModel, table=True):
     )
 
     chatbot: Optional["Chatbot"] = Relationship(back_populates="ui_settings")
+
+    # =========================================================================
+    # Property Getters/Setters to Map API Model fields to DB Columns
+    # =========================================================================
+
+    @property
+    def brand_logo_url(self) -> Optional[str]:
+        return self.brand_logo
+
+    @brand_logo_url.setter
+    def brand_logo_url(self, value: Optional[str]):
+        self.brand_logo = value
+
+    @property
+    def hide_tooltip(self) -> bool:
+        return not self.tooltip_show
+
+    @hide_tooltip.setter
+    def hide_tooltip(self, value: bool):
+        self.tooltip_show = not value
+
+    @property
+    def chat_height(self) -> int:
+        return self.chat_window_height
+
+    @chat_height.setter
+    def chat_height(self, value: int):
+        self.chat_window_height = value
+
+    @property
+    def chat_width(self) -> int:
+        return self.chat_window_width
+
+    @chat_width.setter
+    def chat_width(self, value: int):
+        self.chat_window_width = value
+
+    @property
+    def chat_icon_size(self) -> int:
+        return self.chat_button_size
+
+    @chat_icon_size.setter
+    def chat_icon_size(self, value: int):
+        self.chat_button_size = value
+
+    @property
+    def chat_button_icon_url(self) -> Optional[str]:
+        return self.chat_button_icon
+
+    @chat_button_icon_url.setter
+    def chat_button_icon_url(self, value: Optional[str]):
+        self.chat_button_icon = value
+
+    @property
+    def agent_avatar_url(self) -> Optional[str]:
+        return self.agent_avatar_logo
+
+    @agent_avatar_url.setter
+    def agent_avatar_url(self, value: Optional[str]):
+        self.agent_avatar_logo = value
+
+    @property
+    def show_window_expand_collapse(self) -> bool:
+        return self.show_window_expand_button
+
+    @show_window_expand_collapse.setter
+    def show_window_expand_collapse(self, value: bool):
+        self.show_window_expand_button = value

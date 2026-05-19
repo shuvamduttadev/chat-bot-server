@@ -24,7 +24,7 @@ class Chatbot(SQLModel, table=True):
     config_version: int = Field(default=1)
 
     auth_model: str = Field(default="none")  # "none" | 'otp' | 'api'
-    auth_api_url: str = Field(default=None)  # For "api" auth_model, the URL to validate API keys
+    auth_api_url: Optional[str] = Field(default=None)  # For "api" auth_model, the URL to validate API keys
 
     allowed_origins: Optional[str] = Field(default=None) # Comma-separated list of allowed CORS origins
 

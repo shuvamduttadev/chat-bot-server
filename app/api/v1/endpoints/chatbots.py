@@ -53,7 +53,7 @@ def _get_owned_chatbot(
 # ----------------------------
 # List Chatbots
 # ----------------------------
-@router.get("", response_model=APIResponse[List[ChatbotResponse]], response_model_exclude_none=True)
+@router.get("", response_model=APIResponse[List[ChatbotResponse]])
 def get_chatbots(
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
@@ -72,16 +72,13 @@ def get_chatbots(
 @router.post(
     "",
     response_model=APIResponse[ChatbotResponse],
-    status_code=status.HTTP_201_CREATED,
-    response_model_exclude_none=True
+    status_code=status.HTTP_201_CREATED
 )
 def create_chatbot_route(
     payload: Annotated[ChatbotCreateRequest, Form()],
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):
-    print("Payload received in create_chatbot_route:", payload)
-    print("User ID in create_chatbot_route:", user_id)
     chatbot = create_chatbot(
         session=session,
         user_id=user_id,
@@ -96,7 +93,7 @@ def create_chatbot_route(
 # ----------------------------
 # Get Single Chatbot
 # ----------------------------
-@router.get("/{chatbot_id}", response_model=APIResponse[ChatbotResponse], response_model_exclude_none=True)
+@router.get("/{chatbot_id}", response_model=APIResponse[ChatbotResponse])
 def get_chatbot(
     chatbot_id: uuid.UUID,
     user_id: uuid.UUID = Depends(get_current_user_id),
@@ -111,10 +108,10 @@ def get_chatbot(
 # ----------------------------
 # Update Chatbot
 # ----------------------------
-@router.put("/{chatbot_id}", response_model=APIResponse[ChatbotResponse],status_code=status.HTTP_200_OK, response_model_exclude_none=True)
+@router.put("/{chatbot_id}", response_model=APIResponse[ChatbotResponse],status_code=status.HTTP_200_OK)
 def update_chatbot_route(
     chatbot_id: uuid.UUID,
-    payload: Annotated[ChatbotUpdateRequest, Form()],
+    payload: ChatbotUpdateRequest,
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):

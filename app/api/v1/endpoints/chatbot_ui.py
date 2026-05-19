@@ -84,7 +84,7 @@ def get_chatbot_ui(
 )
 def update_chatbot_ui(
     chatbot_id: uuid.UUID,
-    payload: Annotated[ChatbotUIUpdateRequest, Form()],
+    payload: ChatbotUIUpdateRequest,
     user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):

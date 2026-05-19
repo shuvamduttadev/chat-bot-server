@@ -5,6 +5,7 @@ from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
     from app.schemas.chatbot import Chatbot
+    from app.schemas.users_auth_providers import UserAuthProvider
 
 class User(SQLModel, table=True):
     __tablename__ = "users"
@@ -28,3 +29,7 @@ class User(SQLModel, table=True):
 
     # Relationships
     chatbots: list["Chatbot"] = Relationship(back_populates="owner")
+    auth_providers: list["UserAuthProvider"] = Relationship(
+        back_populates="user",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )

@@ -13,8 +13,15 @@ class ChatbotCreateRequest(BaseModel):
 class ChatbotUpdateRequest(BaseModel):
     name: Optional[str] = None
     status: Optional[str] = None
-    model_name: Optional[str] = None
     model_provider: Optional[str] = None
+    model_name: Optional[str] = None
+    model_region: Optional[str] = None
+    config_version: Optional[int] = None
+    auth_model: Optional[str] = None
+    auth_api_url: Optional[str] = None
+    allowed_origins: Optional[str] = None
+    response_source: Optional[str] = None
+    dynamic_user_fields: Optional[dict] = None
 
 
 class ChatbotResponse(BaseModel):
@@ -23,11 +30,18 @@ class ChatbotResponse(BaseModel):
     name: str
     api_key: str
     status: str
+    model_provider: Optional[str] = None
+    model_name: Optional[str] = None
+    model_region: Optional[str] = None
     config_version: int
+    auth_model: str
+    auth_api_url: Optional[str] = None
+    allowed_origins: Optional[str] = None
+    response_source: str
+    dynamic_user_fields: Optional[dict] = None
     created_at: datetime
     updated_at: datetime
-    model_name: Optional[str] = None
-    model_provider: Optional[str] = None
+    deleted_at: Optional[datetime] = None
 
 
 class ChatbotUISettingsUpdate(BaseModel):

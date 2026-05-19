@@ -115,6 +115,16 @@ def create_user(session: Session, email: str, password: str, full_name: Optional
     session.add(user)
     session.commit()
     session.refresh(user)
+
+    from app.schemas.users_auth_providers import UserAuthProvider
+    auth_provider = UserAuthProvider(
+        user_id=user.id,
+        provider="email",
+        provider_user_id=str(user.id),
+    )
+    session.add(auth_provider)
+    session.commit()
+
     return user
 
 
@@ -147,7 +157,25 @@ def authenticate_user(session: Session, email: str, password: str) -> Optional[U
     user = get_user_by_email(session, email)
     if not user or not verify_password(password, user.hashed_password):
         return None
+
+    from app.schemas.users_auth_providers import UserAuthProvider
+    auth_provider = session.exec(
+        select(UserAuthProvider).where(
+            UserAuthProvider.user_id == user.id,
+            UserAuthProvider.provider == "email"
+        )
+    ).first()
+    if not auth_provider:
+        auth_provider = UserAuthProvider(
+            user_id=user.id,
+            provider="email",
+            provider_user_id=str(user.id),
+        )
+        session.add(auth_provider)
+        session.commit()
+
     return user
+
 
 
 # def _send_email(recipient: str, subject: str, body: str) -> None:

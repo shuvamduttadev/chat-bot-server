@@ -98,14 +98,15 @@ def update_ui_settings(
 
     # 🔹 Generate derived colors if primary/text changed
     if payload.primary_color:
-        settings.primary_dark_color = _darken_color(payload.primary_color, 0.75)
-        settings.accent_color = _lighten_color(payload.primary_color, 1.15)
-        settings.surface_color = _lighten_color(payload.primary_color, 1.35)
-        settings.surface_alt_color = _lighten_color(payload.primary_color, 1.5)
-        settings.border_color = _darken_color(payload.primary_color, 0.6)
+        settings.primary_color_dark = _darken_color(payload.primary_color, 0.75)
+        settings.primary_color_light = _lighten_color(payload.primary_color, 1.4)
+        settings.border_color = _lighten_color(payload.primary_color, 1.2)
+        settings.border_color_dark = _darken_color(payload.primary_color, 0.75)
 
     if payload.text_color:
-        settings.muted_text_color = _lighten_color(payload.text_color, 1.4)
+        settings.text_color_dark = payload.text_color
+        settings.text_color_light = _lighten_color(payload.text_color, 1.4)
+
 
     chatbot.config_version = (chatbot.config_version or 1) + 1
     chatbot.updated_at = _utc_now()

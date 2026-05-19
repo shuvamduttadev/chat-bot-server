@@ -9,37 +9,44 @@ from pydantic import BaseModel, ConfigDict
 # RESPONSE MODEL
 # =========================================================
 
+
 class ChatbotUIResponse(BaseModel):
     id: uuid.UUID
     chatbot_id: uuid.UUID
 
-    # Only expose editable colors
-    primary_color: Optional[str]
-    text_color: Optional[str]
+    # Colors
+    primary_color: str
+    # primary_color_dark: str
+    # primary_color_light: str
+    # surface_color: str
+    # border_color: str
+    # border_color_dark: str
+    text_color: str
+    # text_color_dark: str
+    # text_color_light: str
 
     # Branding
-    brand_welcome_message: Optional[str]
-    brand_logo_url: Optional[str]
+    brand_welcome_message: str
+    brand_logo: Optional[str]
 
-    hide_tooltip: bool
-    tooltip_text: Optional[str]
+    tooltip_show: bool
+    tooltip_text: str
 
-    font_size: Optional[int]
-    font_family: Optional[str]
+    font_size: int
+    font_family: str
 
-    chat_height: Optional[int]
-    chat_width: Optional[int]
-    chat_icon_size: Optional[int]
-
-    chat_button_icon_url: Optional[str]
-    agent_avatar_url: Optional[str]
+    chat_window_height: int
+    chat_window_width: int
+    chat_button_size: int
+    chat_button_icon: Optional[str]
 
     allow_file_upload: bool
     allow_voice_to_text: bool
-    input_placeholder: Optional[str]
+    input_placeholder: str
 
-    default_tab: Optional[str]
-    show_window_expand_collapse: bool
+    default_tab: str
+
+    show_window_expand_button: bool
     show_feedback_button: bool
     show_copy_button: bool
     show_chat_menu: bool
@@ -47,12 +54,13 @@ class ChatbotUIResponse(BaseModel):
     allow_chat_conversation_share: bool
     allow_chat_conversation_clear: bool
     allow_chat_conversation_delete: bool
-    show_typing_indicator: bool
 
-    agent_default_message: Optional[str]
+    show_typing_indicator: bool
+    agent_avatar_logo: Optional[str]
+    agent_default_message: str
 
     auto_open_mode: str
-    auto_open_delay_seconds: Optional[int]
+    auto_open_delay_seconds: int
 
     rtl_mode: bool
     remove_branding: bool
