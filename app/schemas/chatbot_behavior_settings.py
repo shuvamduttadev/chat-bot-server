@@ -25,9 +25,6 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
 
     temperature: float = Field(default=0.7)
     top_p: float = Field(default=1.0)
-    max_tokens: int = Field(default=1000)
-
-    response_source: str = Field(default="own_content")  # own_content / openai / hybrid
 
     enable_advanced_reasoning: bool = Field(default=False)
     system_role: Optional[str] = None
@@ -39,3 +36,9 @@ class ChatbotBehaviorSettings(SQLModel, table=True):
     no_answer_message: Optional[str] = None
 
     chatbot: Optional["Chatbot"] = Relationship(back_populates="behavior_settings")  # type: ignore
+
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)}
+    )

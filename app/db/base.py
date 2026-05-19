@@ -10,5 +10,6 @@ from app.schemas.chatbot_analytics_settings import ChatbotAnalyticsSettings
 from app.schemas.chatbot_conversations import ChatbotConversation
 from app.schemas.chatbot_messages import ChatbotMessage
 from app.schemas.chatbot_widget import ChatbotWidget
-from app.schemas.chatbot_widget_user_link import ChatbotWidgetUserLink
-from app.schemas.chatbot_widget_token_registry import WidgetTokenRegistry
+from app.schemas.widget_token_registry import WidgetTokenRegistry
+from app.schemas.chatbot_users import ChatbotUser
+from app.schemas.users_auth_providers import UserAuthProvider

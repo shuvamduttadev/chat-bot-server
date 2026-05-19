@@ -15,6 +15,7 @@ class ChatbotWidget(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     chatbot_id: uuid.UUID = Field(foreign_key="chatbots.id", index=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
 
     ip_address: Optional[str] = Field(default=None, max_length=45)
     user_agent: Optional[str] = Field(default=None)
@@ -24,8 +25,6 @@ class ChatbotWidget(SQLModel, table=True):
     country: Optional[str] = Field(default=None, max_length=10)
 
     is_blocked: bool = Field(default=False)
-    last_seen_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
     chatbot: Optional["Chatbot"] = Relationship()  # type: ignore
 

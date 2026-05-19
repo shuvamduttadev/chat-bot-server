@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from sqlalchemy.orm import Mapped
-from sqlmodel import SQLModel, Field, Relationship
+from sqlmodel import Column, SQLModel, Field, Relationship, JSON
 from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.schemas.chatbot_behavior_settings import ChatbotBehaviorSettings   
 from app.schemas.chatbot_limits import ChatbotLimits
@@ -18,18 +18,30 @@ class Chatbot(SQLModel, table=True):
     api_key: str = Field(index=True, unique=True)
     status: str = Field(default="active")  # active / disabled / archived
 
-    model_name: Optional[str] = Field(default=None)
     model_provider: Optional[str] = Field(default=None)
+    model_name: Optional[str] = Field(default=None)
+    model_region: Optional[str] = Field(default=None)
     config_version: int = Field(default=1)
 
+    auth_model: str = Field(default="none")  # "none" | 'otp' | 'api'
+    auth_api_url: str = Field(default=None)  # For "api" auth_model, the URL to validate API keys
+
+    allowed_origins: Optional[str] = Field(default=None) # Comma-separated list of allowed CORS origins
+
+    response_source: str = Field(default="own_content")  # own_content / openai / hybrid
+
+    dynamic_user_fields: Optional[dict] = Field(default=None, sa_column=Column(JSON))
+
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)}
+    )
     deleted_at: Optional[datetime] = None
 
     # Relationships
     owner: Optional["User"] = Relationship(back_populates="chatbots")  # type: ignore
     ui_settings: Optional[ChatbotUISettings] = Relationship(back_populates="chatbot")
     behavior_settings: Optional[ChatbotBehaviorSettings] = Relationship(back_populates="chatbot")
-    # window_settings: Optional[ChatbotWindowSettings] = Relationship(back_populates="chatbot")
     limits: Optional[ChatbotLimits] = Relationship(back_populates="chatbot")
     analytics_settings: Optional[ChatbotAnalyticsSettings] = Relationship(back_populates="chatbot")

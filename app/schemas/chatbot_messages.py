@@ -15,10 +15,9 @@ class ChatbotMessage(SQLModel, table=True):
     conversation_id: uuid.UUID = Field(foreign_key="chatbot_conversations.id", index=True)
     role: str  # user | assistant
     content: Optional[str] = None  # nullable — message might be attachment only
-    # attachments
+   
     attachments: Optional[list[dict]] = Field(default=None, sa_column=Column(JSONB))
 
-    # feedback — only relevant when role = assistant
     feedback: Optional[str] = None  # liked | disliked | null
     feedback_at: Optional[datetime] = None
 
@@ -29,5 +28,7 @@ class ChatbotMessage(SQLModel, table=True):
     # moderation
     moderation_flagged: bool = Field(default=False)
     moderation_score: Optional[float] = None
+
+    is_complete: bool = Field(default=True)
 
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

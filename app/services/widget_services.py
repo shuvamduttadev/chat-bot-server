@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.core.config import WIDGET_JWT_ALGORITHM, WIDGET_SECRET_KEY, WIDGET_TOKEN_EXPIRE_DAYS
 from app.schemas.chatbot_widget import ChatbotWidget
-from app.schemas.chatbot_widget_token_registry import WidgetTokenRegistry
+from app.schemas.widget_token_registry import WidgetTokenRegistry
 from app.schemas.chatbot_conversations import ChatbotConversation
 from app.services.chatbot_services import get_chatbot_by_id
 

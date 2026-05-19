@@ -15,7 +15,12 @@ class ChatbotAnalyticsSettings(SQLModel, table=True):
 
     enable_analytics: bool = Field(default=True)
     store_conversations: bool = Field(default=True)
-    anonymize_user_data: bool = Field(default=False)
     retention_days: Optional[int] = None
 
     chatbot: Optional["Chatbot"] = Relationship(back_populates="analytics_settings")  # type: ignore
+
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)}
+    )
