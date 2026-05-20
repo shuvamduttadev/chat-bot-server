@@ -220,8 +220,7 @@ def verify_widget_token(
     if widget.is_blocked:
         return None, None, None
 
-    # Update last seen
-    widget.last_seen_at = _utc_now()
+    # Update last seen (Removed because field does not exist)
     session.add(widget)
     session.commit()
 
@@ -294,7 +293,14 @@ def register_widget(
     ip_address: Optional[str],
     user_agent: Optional[str],
     cookies: dict[str, str],
-) -> tuple[ChatbotWidget, str, int]:
+) -> tuple[ChatbotWidget, str, int, any]:
+    
+    chatbot = get_chatbot_by_id(session, chatbot_id)
+    if not chatbot or getattr(chatbot, "deleted_at", None) is not None:
+        raise HTTPException(status_code=404, detail="Chatbot not found.")
+
+    if getattr(chatbot, "status", "active") != "active":
+        raise HTTPException(status_code=400, detail="Chatbot is not active.")
 
     token = cookies.get("widget_token") if cookies else None
 
@@ -306,18 +312,11 @@ def register_widget(
         )
 
         if widget:
-            return widget, token, exp
+            return widget, token, exp, chatbot
 
         # If verification failed → continue to create new widget
 
     # 🔹 CREATE NEW WIDGET
-
-    chatbot = get_chatbot_by_id(session, chatbot_id)
-    if not chatbot or getattr(chatbot, "deleted_at", None) is not None:
-        raise HTTPException(status_code=404, detail="Chatbot not found.")
-
-    if getattr(chatbot, "status", "active") != "active":
-        raise HTTPException(status_code=400, detail="Chatbot is not active.")
 
     browser, os_name = _parse_user_agent(user_agent or "")
 
@@ -327,7 +326,6 @@ def register_widget(
         user_agent=user_agent,
         browser=browser,
         os=os_name,
-        last_seen_at=_utc_now(),
         created_at=_utc_now(),
         is_blocked=False,
     )
@@ -352,7 +350,7 @@ def register_widget(
     session.add(token_registry)
     session.commit()
 
-    return widget, token, exp
+    return widget, token, exp, chatbot
 
 def create_conversation_for_widget(
     session: Session,

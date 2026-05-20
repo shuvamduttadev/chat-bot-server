@@ -17,10 +17,6 @@ from app.schemas.chatbot_ui_settings import ChatbotUISettings
 from app.core.config import FRONTEND_URL, WIDGET_TOKEN_EXPIRE_DAYS
 from app.types.api_response_types import APIResponse
 from app.types.widget_types import (
-    ChatbotConfigFeatures,
-    ChatbotConfigWidget,
-    ChatbotConfigColors,
-    ChatbotDetailsResponse,
     WidgetRegisterRequest,
     WidgetRegisterResponse,
     WidgetVerifyResponse,
@@ -63,7 +59,7 @@ def register_widget_route(
     response: Response,
     session: Session = Depends(get_session),
 ):
-    widget, token, exp = register_widget(
+    widget, token, exp, chatbot = register_widget(
         session,
         chatbot_id=payload.chatbot_id,
         ip_address=_get_client_ip(request),
@@ -81,121 +77,14 @@ def register_widget_route(
         max_age=WIDGET_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
 
-    return APIResponse(
-        success=True,
-        message="Widget registered successfully",
-        data=WidgetRegisterResponse(
-            widget_id=widget.id,
-            chatbot_id=widget.chatbot_id,
-            widget_token=token,
-            expires_at=exp,
-        ),
-    )
+    # 1. Config
+    ui = chatbot.ui_settings or ChatbotUISettings()
+    chatbot_dict = chatbot.model_dump()
+    chatbot_dict.pop("api_key", None)
+    chatbot_dict.pop("user_id", None)
 
-
-# @router.get(
-#     "/{chatbot_id}/verify",
-#     response_model=APIResponse[WidgetVerifyResponse],
-#     response_model_exclude_none=True,
-# )
-# def verify_widget_route(
-#     chatbot_id: uuid.UUID,
-#     request: Request,
-#     session: Session = Depends(get_session),
-# ):
-#     token = request.cookies.get("widget_token")
-#     if not token:
-#         return APIResponse(
-#             success=True,
-#             data=WidgetVerifyResponse(widget_id=None, is_valid=False),
-#         )
-
-#     widget_id, is_valid = verify_widget_token(
-#         session,
-#         token=token,
-#         expected_chatbot_id=chatbot_id,
-#     )
-
-#     return APIResponse(
-#         success=True,
-#         data=WidgetVerifyResponse(widget_id=widget_id, is_valid=is_valid),
-#     )
-
-
-@router.post(
-    "/conversation/start",
-    response_model=APIResponse[ConversationStartResponse],
-    response_model_exclude_none=True,
-)
-def start_conversation_route(
-    payload: ConversationStartRequest,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    token = request.cookies.get("widget_token")
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Widget token required.",
-        )
-
-    widget_id, is_valid = verify_widget_token(
-        session,
-        token=token,
-        expected_chatbot_id=payload.chatbot_id,
-    )
-
-    if not is_valid or not widget_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid widget token.",
-        )
-
-    conversation = create_conversation_for_widget(
-        session,
-        widget_id=widget_id,
-        chatbot_id=payload.chatbot_id,
-    )
-
-    return APIResponse(
-        success=True,
-        message="Conversation started successfully",
-        data=ConversationStartResponse(
-            conversation_id=conversation.id,
-        ),
-    )
-
-
-@router.get(
-    "/conversations",
-    response_model=APIResponse[ConversationListResponse],
-    response_model_exclude_none=False,
-)
-def list_conversations_route(
-    chatbot_id: uuid.UUID,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    token = request.cookies.get("widget_token")
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Widget token required.",
-        )
-
-    widget_id, is_valid = verify_widget_token(
-        session,
-        token=token,
-        expected_chatbot_id=chatbot_id,
-    )
-
-    if not is_valid or not widget_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid widget token.",
-        )
-
-    conversations = get_conversations_by_widget(session, widget_id=widget_id)
+    # 2. Conversations
+    conversations = get_conversations_by_widget(session, widget_id=widget.id)
     
     items = [
         ConversationListItem(
@@ -212,8 +101,18 @@ def list_conversations_route(
 
     return APIResponse(
         success=True,
-        data=ConversationListResponse(conversations=items),
+        message="Widget mounted successfully",
+        data=WidgetRegisterResponse(
+            widget_id=widget.id,
+            chatbot_id=widget.chatbot_id,
+            widget_token=token,
+            expires_at=exp,
+            chatbot=chatbot_dict,
+            ui=ui,
+            conversations=items,
+        ),
     )
+
 
 
 @router.post(
@@ -310,75 +209,3 @@ async def send_widget_message(
 
     return APIResponse(success=True, data=MessageSendResponse(message_id=message.id, status="processing"))
 
-
-@router.get("/{chatbot_id}/config", response_model=APIResponse[ChatbotDetailsResponse])
-def get_chatbot_config(
-    chatbot_id: uuid.UUID,
-    session: Session = Depends(get_session),
-):
-    chatbot = get_chatbot_by_id(session, chatbot_id)
-    if not chatbot or getattr(chatbot, "deleted_at", None) is not None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chatbot not found")
-
-    ui = chatbot.ui_settings or ChatbotUISettings()
-
-    colors = ChatbotConfigColors(
-        primary=ui.primary_color,
-        primaryDark=ui.primary_dark_color,
-        accent=ui.accent_color,
-        surface=ui.surface_color,
-        surfaceAlt=ui.surface_alt_color,
-        border=ui.border_color,
-        text=ui.text_color,
-        muted=ui.muted_text_color,
-    )
-
-    # widget sizing
-    width = ui.chat_width
-    height = ui.chat_height
-    expanded_width = max(width + 160, width)
-    expanded_height = max(height + 100, height)
-
-    widget_cfg = ChatbotConfigWidget(
-        position="bottom-right",
-        width=width,
-        height=height,
-        expandedWidth=expanded_width,
-        expandedHeight=expanded_height,
-        autoOpen=(ui.auto_open_mode != "disabled"),
-        autoOpenDelayMs=ui.auto_open_delay_seconds * 1000,
-    )
-
-    chat_menu_options: list[str] = []
-    if ui.allow_chat_conversation_clear:
-        chat_menu_options.append("clear")
-    if ui.allow_chat_conversation_delete:
-        chat_menu_options.append("delete")
-    if ui.allow_chat_conversation_share:
-        chat_menu_options.append("share")
-
-    features = ChatbotConfigFeatures(
-        showExpandButton=ui.show_window_expand_collapse,
-        showChatMenuButton=ui.show_chat_menu,
-        chatMenuOptions=chat_menu_options,
-        showCopyButton=ui.show_copy_button,
-        showFeedbackButtons=ui.show_feedback_button,
-        showAttachmentButton=ui.allow_file_upload,
-        showMicButton=ui.allow_voice_to_text,
-    )
-
-    endpoint = FRONTEND_URL
-
-    data = ChatbotDetailsResponse(
-        appId=chatbot.api_key,
-        endpoint=endpoint,
-        title=chatbot.name,
-        subtitle=None,
-        logo=ui.brand_logo_url,
-        greeting=ui.brand_welcome_message,
-        colors=colors,
-        widget=widget_cfg,
-        features=features,
-    )
-
-    return APIResponse(success=True, data=data)
