@@ -60,7 +60,7 @@ class ChatbotUISettingsUpdate(BaseModel):
     user_avatar_url: Optional[str] = None
     agent_avatar_url: Optional[str] = None
     rtl_mode: Optional[bool] = None
-    hide_tooltip: Optional[bool] = None
+    tooltip_show: Optional[bool] = None
     hide_feedback_button: Optional[bool] = None
     enable_copy_button: Optional[bool] = None
     remove_branding: Optional[bool] = None
