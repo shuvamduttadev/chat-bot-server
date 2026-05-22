@@ -11,6 +11,7 @@ from app.schemas.chatbot import Chatbot
 from app.schemas.chatbot_conversations import ChatbotConversation
 from app.schemas.chatbot_messages import ChatbotMessage
 
+from app.types.chatbot_types import ChatbotMessageResponse
 
 # ============================================================
 # Utility Helpers
@@ -216,7 +217,7 @@ def list_messages(
     conversation_id: uuid.UUID,
     limit: int = 200,
     offset: int = 0,
-) -> list[ChatbotMessage]:
+) -> list[ChatbotMessageResponse]:
     """
     Fetch conversation messages in chronological order.
     """

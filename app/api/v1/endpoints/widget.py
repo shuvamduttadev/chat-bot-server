@@ -27,6 +27,7 @@ from app.types.widget_types import (
     MessageSendRequest,
     MessageSendResponse,
 )
+from app.types.chatbot_types import ChatbotMessageResponse
 from app.core.config import OPENAI_MODEL
 from app.services.pusher_services import pusher_trigger
 from app.services.streaming import stream_chat
@@ -249,8 +250,7 @@ def start_conversation_route(
 
 @router.get(
     "/conversations",
-    response_model=APIResponse[ConversationListResponse],
-    response_model_exclude_none=False,
+    response_model=APIResponse[ConversationListResponse]
 )
 def list_conversations_route(
     chatbot_id: uuid.UUID,
@@ -294,4 +294,51 @@ def list_conversations_route(
     return APIResponse(
         success=True,
         data=ConversationListResponse(conversations=items),
+    )
+
+@router.get(
+    "/conversation/messages",
+    response_model=APIResponse[list[ChatbotMessageResponse]]
+)
+def get_conversation_messages_route(
+    conversation_id: uuid.UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get("widget_token")
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Widget token required.",
+        )
+
+    # validate conversation exists
+    from app.schemas.chatbot_conversations import ChatbotConversation
+    conversation = session.get(ChatbotConversation, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+
+    widget, token, exp = verify_widget_token(
+        session,
+        token=token,
+        expected_chatbot_id=conversation.chatbot_id,
+    )
+
+    if not widget.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid widget token.",
+        )
+
+    
+    # validate widget is part of conversation
+    if str(conversation.widget_id) != str(widget.id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation.")
+
+    messages = list_messages(session, conversation_id=conversation_id, limit=200, offset=0)
+    
+    return APIResponse(
+        success=True,
+        data=messages,
+        # message="Conversation messages retrieved successfully",
     )

@@ -123,8 +123,11 @@ class ChatbotMessageResponse(BaseModel):
     id: uuid.UUID
     conversation_id: uuid.UUID
     role: str
-    content: str
-    created_at: datetime
+    content: Optional[str] = None
+    attachments: Optional[list[dict]] = None
+    feedback: Optional[str] = None
+    feedback_at: Optional[datetime] = None
+    is_complete: bool
 
 
 class WidgetChatRequest(BaseModel):
