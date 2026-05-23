@@ -108,10 +108,11 @@ def verify_widget_token(
         return None, None, None
 
     if str(expected_chatbot_id) != str(chatbot_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Widget token does not belong to the expected chatbot.",
-        )
+        return None, None, None
+        # raise HTTPException(
+        #     status_code=status.HTTP_403_FORBIDDEN,
+        #     detail="Widget token does not belong to the expected chatbot.",
+        # )
 
     # Check registry (revocation tracking)
     registry = session.exec(

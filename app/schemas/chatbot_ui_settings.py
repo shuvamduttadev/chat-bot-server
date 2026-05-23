@@ -52,23 +52,24 @@ class ChatbotUISettings(SQLModel, table=True):
     chat_button_size: Optional[int] = Field(default=56)
     chat_button_icon: Optional[str] = Field(default=None)
 
-    allow_file_upload: Optional[bool] = Field(default=True)
-    allow_voice_to_text: Optional[bool] = Field(default=True)
+    allow_file_upload: Optional[bool] = Field(default=False)
+    allow_voice_to_text: Optional[bool] = Field(default=False)
 
     input_placeholder: Optional[str] = Field(
         default="Type your message..."
     )
 
     default_tab: Optional[str] = Field(default="home")
+    # enabled_tabs: Optional[list[str]] = Field(default_factory=lambda: ["home", "knowledge_base", "contact"])
 
     show_window_expand_button: Optional[bool] = Field(default=True)
-    show_feedback_button: Optional[bool] = Field(default=True)
-    show_copy_button: Optional[bool] = Field(default=True)
-    show_chat_menu: Optional[bool] = Field(default=True)
+    show_feedback_button: Optional[bool] = Field(default=False)
+    show_copy_button: Optional[bool] = Field(default=False)
+    show_chat_menu: Optional[bool] = Field(default=False)
 
     allow_chat_conversation_share: Optional[bool] = Field(default=False)
-    allow_chat_conversation_clear: Optional[bool] = Field(default=True)
-    allow_chat_conversation_delete: Optional[bool] = Field(default=True)
+    allow_chat_conversation_clear: Optional[bool] = Field(default=False)
+    allow_chat_conversation_delete: Optional[bool] = Field(default=False)
 
     show_typing_indicator: Optional[bool] = Field(default=True)
 

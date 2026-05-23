@@ -1,7 +1,4 @@
-from __future__ import annotations
-
 from typing import AsyncIterator, Dict, List
-
 from app.core.logger import logger
 from app.core.openai_client import get_client
 

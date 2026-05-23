@@ -32,6 +32,10 @@ class Chatbot(SQLModel, table=True):
 
     dynamic_user_fields: Optional[dict] = Field(default=None, sa_column=Column(JSON))
 
+    # env: Optional[str] = Field(default="development")
+
+    # assistent_type: Optional[str] = Field(default="human")  # human / ai / both
+
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
