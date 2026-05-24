@@ -61,6 +61,17 @@ TEXT_EXTS = {
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 
+# RAG / uploaded file knowledge system
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "").strip()
+EMBEDDING_MODEL_REGION = os.getenv("EMBEDDING_MODEL_REGION", "").strip() or None
+EMBEDDING_CHUNK_SIZE = int(os.getenv("EMBEDDING_CHUNK_SIZE", "1000"))
+EMBEDDING_CHUNK_OVERLAP = int(os.getenv("EMBEDDING_CHUNK_OVERLAP", "400"))
+QDRANT_URL = os.getenv("QDRANT_URL", "").strip()
+SEMANTIC_SEARCH_TOP_K = int(os.getenv("SEMANTIC_SEARCH_TOP_K", "5"))
+AWS_S3_BUCKET = os.getenv("AWS_S3_BUCKET", "").strip()
+AWS_S3_BUCKET_REGION = os.getenv("AWS_S3_BUCKET_REGION", "").strip() or None
+
 def _parse_allowed_origins(value: str) -> list[str]:
     fragments = [part.strip() for part in value.split(",") if part.strip()]
     if not fragments:

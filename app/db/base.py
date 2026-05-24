@@ -13,3 +13,6 @@ from app.schemas.chatbot_widget import ChatbotWidget
 from app.schemas.widget_token_registry import WidgetTokenRegistry
 from app.schemas.chatbot_users import ChatbotUser
 from app.schemas.users_auth_providers import UserAuthProvider
+from app.schemas.chatbot_files import ChatbotFile
+from app.schemas.chatbot_file_chunks import ChatbotFileChunk
+from app.schemas.ingestion_jobs import IngestionJob

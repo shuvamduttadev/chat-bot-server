@@ -32,6 +32,7 @@ from app.core.config import OPENAI_MODEL
 from app.services.pusher_services import pusher_trigger
 from app.services.streaming import stream_chat
 from app.services.context import build_llm_messages
+from app.services.rag_retrieval import build_rag_system_prompt
 
 router = APIRouter(prefix="/chatbot/widgets", tags=["Widget"])
 
@@ -171,7 +172,12 @@ async def send_widget_message(
         with SQLSession(engine) as bg_sess:
             messages = list_messages(bg_sess, conversation_id=conversation_id, limit=500, offset=0)
             turns = [{"role": m.role, "content": m.content or ""} for m in messages]
-            llm_messages = build_llm_messages(turns)
+            system_prompt = build_rag_system_prompt(
+                session=bg_sess,
+                chatbot_id=chatbot_id,
+                user_message=payload.message,
+            )
+            llm_messages = build_llm_messages(turns, system_prompt=system_prompt)
 
         pusher_trigger(
             channel=channel_name,

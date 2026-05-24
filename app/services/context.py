@@ -50,8 +50,8 @@ def _sanitize_turns(turns: List[Dict]) -> List[Dict]:
     return sanitized
 
 
-def build_llm_messages(turns: List[Dict]) -> List[Dict]:
-    messages: List[Dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+def build_llm_messages(turns: List[Dict], *, system_prompt: str | None = None) -> List[Dict]:
+    messages: List[Dict] = [{"role": "system", "content": system_prompt or SYSTEM_PROMPT}]
     sanitized = _sanitize_turns(turns)
     start_idx = max(0, len(sanitized) - CONTEXT_TURNS)
     if (
