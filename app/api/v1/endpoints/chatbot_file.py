@@ -2,7 +2,7 @@ import asyncio
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status, File, UploadFile, Query
 from sqlmodel import Session
 
 from app.db.session import engine, get_session
@@ -20,6 +20,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_aws import BedrockEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from app.core.openai_client import get_client
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 router = APIRouter(prefix="/chatbot/file", tags=["File"])
 
@@ -38,11 +39,11 @@ async def upload_file(file: UploadFile = File(...)):
     loader = PyPDFLoader(temp_path)
     documents = loader.load()
 
-    text_chunking = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+    text_chunking = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=500)
     document_chunks = text_chunking.split_documents(documents)
 
     embeddings = BedrockEmbeddings(
-        model_id="amazon.titan-embed-text-v1",
+        model_id="amazon.titan-embed-text-v2:0",
         region_name="ap-south-1"
     )
 
@@ -52,41 +53,63 @@ async def upload_file(file: UploadFile = File(...)):
         url="http://localhost:6333",
         # prefer_grpc=True,
         collection_name="my_documents",
+        force_recreate=True
     )
 
     return {
         "pages": document_chunks[12]
     }
 
+
+
+
+
 @router.get("/test")
-async def test_endpoint(message: str):
+async def test_endpoint(
+    message: str = Query(..., min_length=1)
+):
 
     try:
 
-        # Initialize Embeddings
+        # Embeddings
         embeddings = BedrockEmbeddings(
-            model_id="amazon.titan-embed-text-v1",
+            model_id="amazon.titan-embed-text-v2:0",
             region_name="ap-south-1"
         )
 
-        # Connect Existing Qdrant Collection
+        # Existing Vector Store
         vector_store = QdrantVectorStore.from_existing_collection(
             embedding=embeddings,
             collection_name="my_documents",
-            url="http://localhost:6333",
+            url="http://localhost:6333"
         )
+
+        # Better Retrieval Query
+        enhanced_query = f"""
+User Question:
+{message}
+
+Focus on:
+- totals
+- summary rows
+- important numbers
+- statistics
+- tables
+- final values
+"""
 
         # Similarity Search
         results = vector_store.similarity_search(
-            query=message,
-            k=2
+            query=enhanced_query,
+            k=5
         )
 
         # No Results
         if not results:
+
             return {
                 "success": True,
-                "message": "No relevant documents found",
+                "answer": "I could not find any information related to this.",
                 "results": []
             }
 
@@ -100,76 +123,72 @@ async def test_endpoint(message: str):
         SYSTEM_PROMPT = f"""
 You are an intelligent AI assistant helping users by answering questions from uploaded documents.
 
-Your primary goal is to provide direct, accurate, human-like answers based ONLY on the provided context.
+Your goal is to provide accurate, direct, natural answers.
+
+IMPORTANT INSTRUCTIONS:
+
+1. Carefully analyze:
+   - tables
+   - totals
+   - statistics
+   - vacancy counts
+   - numerical values
+
+2. When multiple numbers exist:
+   - identify the FINAL TOTAL correctly
+   - avoid selecting random nearby numbers
+
+3. In vacancy/job tables:
+   - category-wise numbers may appear first
+   - overall totals usually appear in TOTAL rows
+
+4. Pay special attention to:
+   - TOTAL
+   - Grand Total
+   - Overall Total
+   - Summary rows
+
+5. Think carefully before answering numerical questions.
 
 STRICT RULES:
 
-1. NEVER mention:
-   - "context"
-   - "provided context"
-   - "the document says"
-   - "the context does not specify"
-   - "based on the information provided"
-   - "according to the context"
+- Never hallucinate
+- Never invent information
+- Never mention:
+  - context
+  - retrieval
+  - uploaded documents
+  - provided information
 
-2. NEVER explain your limitations.
+- If answer unavailable:
+  Reply ONLY:
+  "I could not find any information related to this."
 
-3. NEVER reveal internal reasoning or retrieval process.
-
-4. If the answer is unavailable:
-   - simply say:
-     "I could not find that information in the document."
-   - DO NOT explain further.
-
-5. Give clean, professional, natural responses.
-
-6. If exact information exists:
-   - answer directly
-   - include important numbers, dates, eligibility, names, etc.
-   - preserve factual accuracy.
-
-7. If multiple answers exist:
-   - summarize clearly using bullet points.
-
-8. Do NOT hallucinate or invent information.
-
-9. Keep responses concise but complete.
-
-10. If the user asks greetings or casual questions:
-   - respond naturally.
-
-11. Maintain a helpful and professional tone.
-
-12. If source metadata exists:
-   - optionally mention page number naturally.
-   Example:
-   "The last date to apply is 15 June 2026 (Page 3)."
-
-13. NEVER say:
-   - "The answer is not present"
-   - "The context does not mention"
-   - "I do not have access"
-   - "The uploaded content does not contain"
-
-14. Your responses should feel like a real assistant, not a retrieval engine.
-
+- Keep answers concise and professional.
 
 CONTEXT:
 {context}
 """
 
-        # Format Retrieved Documents
-        formatted_results = []
-
-        for result in results:
-
-            formatted_results.append({
-                "content": result.page_content,
-                "metadata": result.metadata
-            })
-
         # OpenAI Client
         client = get_client()
+
+        # models = await client.models.list()
+
+        # model_list = []
+
+        # for model in models.data:
+
+        #     model_list.append({
+        #         "id": model.id,
+        #         "object": model.object,
+        #         "owned_by": model.owned_by
+        #     })
+
+        # return {
+        #     "success": True,
+        #     "models": model_list
+        # }
 
         # LLM Response
         response = await client.chat.completions.create(
@@ -184,19 +203,28 @@ CONTEXT:
                     "content": message
                 }
             ],
+            temperature=0,
             stream=False,
         )
 
-        # Final AI Answer
         ai_answer = response.choices[0].message.content
+
+        # Retrieved Docs
+        formatted_results = []
+
+        for result in results:
+
+            formatted_results.append({
+                "content": result.page_content,
+                "metadata": result.metadata
+            })
 
         return {
             "success": True,
             "query": message,
             "answer": ai_answer,
             "total_results": len(results),
-            "results": formatted_results,
-            "context": context
+            "results": formatted_results
         }
 
     except Exception as e:

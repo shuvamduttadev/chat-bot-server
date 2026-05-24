@@ -20,7 +20,10 @@ distro==1.9.0
 dnspython==2.8.0
 email-validator==2.3.0
 fastapi==0.136.1
+filetype==1.2.0
 frozenlist==1.8.0
+google-auth==2.53.0
+google-genai==1.75.0
 greenlet==3.4.0
 grpcio==1.80.0
 h11==0.16.0
@@ -41,6 +44,7 @@ langchain-aws==1.5.0
 langchain-classic==1.0.7
 langchain-community==0.4.2
 langchain-core==1.4.0
+langchain-google-genai==4.2.3
 langchain-protocol==0.0.15
 langchain-qdrant==1.1.0
 langchain-text-splitters==1.1.2
@@ -66,6 +70,7 @@ psycopg2==2.9.12
 pusher==3.3.4
 pwdlib==0.3.0
 pyasn1==0.6.3
+pyasn1_modules==0.4.2
 pycparser==3.0
 pydantic==2.12.5
 pydantic-settings==2.14.1
@@ -97,6 +102,7 @@ typing_extensions==4.15.0
 urllib3==2.7.0
 uuid_utils==0.16.0
 uvicorn==0.46.0
+websockets==16.0
 xxhash==3.7.0
 yarl==1.24.2
 zstandard==0.25.0
