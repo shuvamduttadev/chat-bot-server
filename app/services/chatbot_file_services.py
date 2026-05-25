@@ -24,6 +24,24 @@ def list_chatbot_files(
     return list(session.exec(stmt).all())
 
 
+def soft_delete_chatbot_file(
+    session: Session,
+    *,
+    chatbot_id: uuid.UUID,
+    file_id: uuid.UUID,
+) -> Optional[ChatbotFile]:
+    record = session.get(ChatbotFile, file_id)
+    if not record or record.chatbot_id != chatbot_id or record.deleted_at is not None:
+        return None
+
+    record.status = "deleted"
+    record.deleted_at = datetime.now(timezone.utc)
+    session.add(record)
+    session.commit()
+    session.refresh(record)
+    return record
+
+
 def create_chatbot_file(
     session: Session,
     *,

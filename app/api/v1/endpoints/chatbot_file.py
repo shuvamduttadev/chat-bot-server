@@ -14,6 +14,7 @@ from app.services.chatbot_file_services import (
     create_chatbot_file,
     create_ingestion_job,
     list_chatbot_files,
+    soft_delete_chatbot_file,
 )
 from app.services.redis_queue import enqueue_job
 from app.services.s3_service import upload_fileobj
@@ -141,4 +142,27 @@ def get_files(
         success=True,
         message="Files retrieved successfully",
         data=[ChatbotFileResponse.model_validate(f) for f in files],
+    )
+
+
+@router.delete(
+    "/{chatbot_id}/{file_id}",
+    response_model=APIResponse[ChatbotFileResponse],
+    response_model_exclude_none=True,
+)
+def delete_file(
+    chatbot_id: uuid.UUID,
+    file_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    _ensure_chatbot(session, chatbot_id, user_id)
+    deleted = soft_delete_chatbot_file(session, chatbot_id=chatbot_id, file_id=file_id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found.")
+
+    return APIResponse(
+        success=True,
+        message="File deleted successfully",
+        data=ChatbotFileResponse.model_validate(deleted),
     )
