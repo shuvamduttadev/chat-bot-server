@@ -1,25 +1,36 @@
 import hashlib
-import os
 import uuid
 from pathlib import Path
-from typing import Optional, Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from app.core.config import EMBEDDING_MODEL
+from app.api.v1.deps import get_current_user_id
 from app.db.session import get_session
 from app.services.chatbot_services import get_chatbot_by_id
-from app.services.chatbot_file_services import create_chatbot_file, create_ingestion_job
+from app.services.chatbot_file_services import (
+    create_chatbot_file,
+    create_ingestion_job,
+    list_chatbot_files,
+)
 from app.services.redis_queue import enqueue_job
 from app.services.s3_service import upload_fileobj
 from app.types.api_response_types import APIResponse
+from app.types.chatbot_file_types import ChatbotFileResponse
 
 
 router = APIRouter(prefix="/chatbot/files", tags=["File"])
 
 ALLOWED_EXTS = {"pdf", "doc", "docx", "txt"}
+
+
+def _ensure_chatbot(session: Session, chatbot_id: uuid.UUID, user_id: uuid.UUID):
+    chatbot = get_chatbot_by_id(session, chatbot_id)
+    if not chatbot or chatbot.deleted_at is not None or chatbot.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chatbot not found.")
+    return chatbot
 
 
 def _safe_filename(name: str) -> str:
@@ -48,11 +59,10 @@ async def _hash_and_size(upload: UploadFile) -> tuple[str, int]:
 async def upload_files(
     chatbot_id: uuid.UUID = Form(...),
     files: list[UploadFile] = File(...),
+    user_id: uuid.UUID = Depends(get_current_user_id),
     session: Session = Depends(get_session),
 ):
-    chatbot = get_chatbot_by_id(session, chatbot_id)
-    if not chatbot or chatbot.deleted_at is not None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chatbot not found.")
+    _ensure_chatbot(session, chatbot_id, user_id)
 
     if not files:
         raise HTTPException(status_code=400, detail="At least one file is required.")
@@ -113,3 +123,22 @@ async def upload_files(
         )
 
     return APIResponse(success=True, data={"files": created})
+
+
+@router.get(
+    "/{chatbot_id}",
+    response_model=APIResponse[list[ChatbotFileResponse]],
+    response_model_exclude_none=True,
+)
+def get_files(
+    chatbot_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    _ensure_chatbot(session, chatbot_id, user_id)
+    files = list_chatbot_files(session, chatbot_id=chatbot_id)
+    return APIResponse(
+        success=True,
+        message="Files retrieved successfully",
+        data=[ChatbotFileResponse.model_validate(f) for f in files],
+    )

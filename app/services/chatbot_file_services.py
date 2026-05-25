@@ -11,6 +11,19 @@ from app.schemas.chatbot_file_chunks import ChatbotFileChunk
 from app.schemas.ingestion_jobs import IngestionJob
 
 
+def list_chatbot_files(
+    session: Session,
+    *,
+    chatbot_id: uuid.UUID,
+    include_deleted: bool = False,
+) -> list[ChatbotFile]:
+    stmt = select(ChatbotFile).where(ChatbotFile.chatbot_id == chatbot_id)
+    if not include_deleted:
+        stmt = stmt.where(ChatbotFile.deleted_at.is_(None))
+    stmt = stmt.order_by(ChatbotFile.created_at.desc())
+    return list(session.exec(stmt).all())
+
+
 def create_chatbot_file(
     session: Session,
     *,
