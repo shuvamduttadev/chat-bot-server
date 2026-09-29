@@ -1,27 +1,24 @@
 # app/api/v1/routes/chatbots.py
 import uuid
-from typing import List, Annotated
+from typing import Annotated, List
 
-from fastapi import APIRouter, Depends, HTTPException, status, Form
-from sqlmodel import Session
+from fastapi import APIRouter, Depends, Form, HTTPException, status
+from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user_id
 from app.db.session import get_session
-from app.services.chatbot_services import (
-    create_chatbot,
-    get_chatbot_by_id,
-    list_chatbots,
-    update_chatbot,
-    archive_chatbot,
-)
-from app.types.chatbot_types import (
+from app.schemas.api_response_types import APIResponse
+from app.schemas.chatbot_types import (
     ChatbotCreateRequest,
     ChatbotResponse,
     ChatbotUpdateRequest,
 )
-
-from app.types.api_response_types import ( 
-    APIResponse
+from app.services.chatbot_services import (
+    archive_chatbot,
+    create_chatbot,
+    get_chatbot_by_id,
+    list_chatbots,
+    update_chatbot,
 )
 
 router = APIRouter(prefix="/chatbots", tags=["Chatbots"])
@@ -37,11 +34,7 @@ def _get_owned_chatbot(
 ):
     chatbot = get_chatbot_by_id(session, chatbot_id)
 
-    if (
-        not chatbot
-        or chatbot.deleted_at is not None
-        or chatbot.user_id != user_id
-    ):
+    if not chatbot or chatbot.deleted_at is not None or chatbot.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chatbot not found.",
@@ -69,11 +62,7 @@ def get_chatbots(
 # ----------------------------
 # Create Chatbot
 # ----------------------------
-@router.post(
-    "",
-    response_model=APIResponse[ChatbotResponse],
-    status_code=status.HTTP_201_CREATED
-)
+@router.post("", response_model=APIResponse[ChatbotResponse], status_code=status.HTTP_201_CREATED)
 def create_chatbot_route(
     payload: Annotated[ChatbotCreateRequest, Form()],
     user_id: uuid.UUID = Depends(get_current_user_id),
@@ -90,6 +79,7 @@ def create_chatbot_route(
         data=chatbot,
     )
 
+
 # ----------------------------
 # Get Single Chatbot
 # ----------------------------
@@ -105,10 +95,13 @@ def get_chatbot(
         data=_get_owned_chatbot(session, chatbot_id, user_id),
     )
 
+
 # ----------------------------
 # Update Chatbot
 # ----------------------------
-@router.put("/{chatbot_id}", response_model=APIResponse[ChatbotResponse],status_code=status.HTTP_200_OK)
+@router.put(
+    "/{chatbot_id}", response_model=APIResponse[ChatbotResponse], status_code=status.HTTP_200_OK
+)
 def update_chatbot_route(
     chatbot_id: uuid.UUID,
     payload: ChatbotUpdateRequest,

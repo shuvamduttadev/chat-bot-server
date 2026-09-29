@@ -4,11 +4,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlmodel import Session, select
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.schemas.chatbot_files import ChatbotFile
-from app.schemas.chatbot_file_chunks import ChatbotFileChunk
-from app.schemas.ingestion_jobs import IngestionJob
+from app.models.chatbot_file_chunks import ChatbotFileChunk
+from app.models.chatbot_files import ChatbotFile
+from app.models.ingestion_jobs import IngestionJob
 
 
 def list_chatbot_files(
@@ -21,7 +22,7 @@ def list_chatbot_files(
     if not include_deleted:
         stmt = stmt.where(ChatbotFile.deleted_at.is_(None))
     stmt = stmt.order_by(ChatbotFile.created_at.desc())
-    return list(session.exec(stmt).all())
+    return list(session.scalars(stmt).all())
 
 
 def soft_delete_chatbot_file(
@@ -174,8 +175,7 @@ def add_chunk(
         chunk_metadata=metadata,
     )
     session.add(chunk)
-    session.commit()
-    session.refresh(chunk)
+    # The ingestion worker commits all chunks together with file completion.
     return chunk
 
 
@@ -193,7 +193,9 @@ def get_chunks_by_point_ids(
         return []
     stmt = (
         select(ChatbotFileChunk)
+        .join(ChatbotFile, ChatbotFile.id == ChatbotFileChunk.file_id)
+        .where(ChatbotFile.deleted_at.is_(None), ChatbotFile.status == "completed")
         .where(ChatbotFileChunk.chatbot_id == chatbot_id)
         .where(ChatbotFileChunk.qdrant_point_id.in_(point_ids))
     )
-    return list(session.exec(stmt).all())
+    return list(session.scalars(stmt).all())

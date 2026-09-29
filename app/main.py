@@ -1,28 +1,30 @@
+import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi import Request
 
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
 from app.core.config import ALLOWED_ORIGINS, API_VERSION, APP_NAME
 from app.core.logger import logger
-import time
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # This runs on startup
     logger.info("%s ready (version %s)", APP_NAME, API_VERSION)
-    
+
     yield  # The app is now running and handling requests
 
+    from app.db.session import engine
+
+    engine.dispose()
     logger.info("%s Stopping (version %s)", APP_NAME, API_VERSION)
-    
+
     # Optional: logic after the yield runs on shutdown
+
 
 app = FastAPI(title=APP_NAME, version=API_VERSION, lifespan=lifespan)
 
@@ -34,15 +36,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     details = []
 
     for err in exc.errors():
-        details.append({
-            "field": err["loc"][-1],
-            "message": err["msg"]
-        })
+        details.append({"field": err["loc"][-1], "message": err["msg"]})
 
     return JSONResponse(
         status_code=422,
@@ -71,13 +71,16 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
     return JSONResponse(
         status_code=exc.status_code,
+        headers=exc.headers,
         content={
             "success": False,
             "error": error_content,
         },
     )
 
+
 app.include_router(api_router)
+
 
 @app.get("/api/health")
 async def api_health() -> dict:

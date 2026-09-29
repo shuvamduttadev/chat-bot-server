@@ -2,25 +2,25 @@ import hashlib
 import uuid
 from pathlib import Path
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from starlette.concurrency import run_in_threadpool
-from sqlmodel import Session
+from sqlalchemy.orm import Session
 
-from app.core.config import EMBEDDING_MODEL
 from app.api.v1.deps import get_current_user_id
+from app.core.config import EMBEDDING_MODEL, MAX_FILE_MB
 from app.db.session import get_session
-from app.services.chatbot_services import get_chatbot_by_id
+from app.schemas.api_response_types import APIResponse
+from app.schemas.chatbot_file_types import ChatbotFileResponse
 from app.services.chatbot_file_services import (
     create_chatbot_file,
     create_ingestion_job,
+    get_file,
     list_chatbot_files,
     soft_delete_chatbot_file,
 )
+from app.services.chatbot_services import get_chatbot_by_id
 from app.services.redis_queue import enqueue_job
-from app.services.s3_service import upload_fileobj
-from app.types.api_response_types import APIResponse
-from app.types.chatbot_file_types import ChatbotFileResponse
-
+from app.services.s3_service import create_download_url, upload_fileobj
 
 router = APIRouter(prefix="/chatbot/files", tags=["File"])
 
@@ -39,16 +39,18 @@ def _safe_filename(name: str) -> str:
     return name or "file"
 
 
-async def _hash_and_size(upload: UploadFile) -> tuple[str, int]:
+def _hash_and_size(upload: UploadFile) -> tuple[str, int]:
     h = hashlib.sha256()
     size = 0
     while True:
-        chunk = await upload.read(1024 * 1024)
+        chunk = upload.file.read(1024 * 1024)
         if not chunk:
             break
         h.update(chunk)
         size += len(chunk)
-    await upload.seek(0)
+        if size > MAX_FILE_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail=f"File exceeds {MAX_FILE_MB} MB limit.")
+    upload.file.seek(0)
     return h.hexdigest(), size
 
 
@@ -57,7 +59,7 @@ async def _hash_and_size(upload: UploadFile) -> tuple[str, int]:
     response_model=APIResponse[dict],
     response_model_exclude_none=True,
 )
-async def upload_files(
+def upload_files(
     chatbot_id: uuid.UUID = Form(...),
     files: list[UploadFile] = File(...),
     user_id: uuid.UUID = Depends(get_current_user_id),
@@ -79,13 +81,18 @@ async def upload_files(
                 detail=f"Unsupported file type: .{ext}. Allowed: pdf, doc, docx, txt",
             )
 
-        content_hash, file_size = await _hash_and_size(upload)
+        content_hash, file_size = _hash_and_size(upload)
         file_id = uuid.uuid4()
         stored_name = f"{file_id}.{ext}"
         s3_key = f"chatbots/{chatbot_id}/files/{stored_name}"
         mime_type = upload.content_type or "application/octet-stream"
 
-        s3_url = await run_in_threadpool(upload_fileobj, fileobj=upload.file, key=s3_key, content_type=mime_type)
+        try:
+            s3_url = upload_fileobj(fileobj=upload.file, key=s3_key, content_type=mime_type)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="S3 storage is not configured.") from exc
+        except (BotoCoreError, ClientError) as exc:
+            raise HTTPException(status_code=502, detail="Unable to upload file to S3.") from exc
 
         record = create_chatbot_file(
             session,
@@ -124,6 +131,26 @@ async def upload_files(
         )
 
     return APIResponse(success=True, data={"files": created})
+
+
+@router.get("/{chatbot_id}/{file_id}/download", response_model=APIResponse[dict])
+def download_file(
+    chatbot_id: uuid.UUID,
+    file_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    session: Session = Depends(get_session),
+):
+    _ensure_chatbot(session, chatbot_id, user_id)
+    record = get_file(session, file_id)
+    if not record or record.chatbot_id != chatbot_id or record.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="File not found.")
+    try:
+        url = create_download_url(key=record.s3_key)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="S3 storage is not configured.") from exc
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(status_code=502, detail="Unable to create S3 download link.") from exc
+    return APIResponse(success=True, data={"url": url, "expires_in": 300})
 
 
 @router.get(

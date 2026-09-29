@@ -1,9 +1,18 @@
 """Entrypoint for compatibility with existing uvicorn commands."""
 
-from app.main import app
- 
+import uvicorn
+
+from app.main import app as app
+
+
+def server():
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+    )
+
 
 if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    server()

@@ -1,0 +1,1312 @@
+{
+  "users": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "email": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "hashed_password": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "full_name": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_active": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_verified": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_superuser": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "deleted_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_ui_settings": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "primary_color": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "primary_color_dark": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "primary_color_light": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "surface_color": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "border_color": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "border_color_dark": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "text_color": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "text_color_dark": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "text_color_light": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "brand_welcome_message": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "brand_logo": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "tooltip_show": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "tooltip_text": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "font_size": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "font_family": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "chat_window_height": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "chat_window_width": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "chat_button_size": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "chat_button_icon": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allow_file_upload": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allow_voice_to_text": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "input_placeholder": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "default_tab": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "show_window_expand_button": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "show_feedback_button": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "show_copy_button": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "show_chat_menu": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allow_chat_conversation_share": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allow_chat_conversation_clear": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allow_chat_conversation_delete": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "show_typing_indicator": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "agent_avatar_logo": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "agent_default_message": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "auto_open_mode": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "auto_open_delay_seconds": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "rtl_mode": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "remove_branding": {
+      "type": "BOOLEAN",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_behavior_settings": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "tone": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "language_proficiency": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "personality_traits": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "humor_level": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "emotional_expression": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "response_complexity": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "input_language": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "output_language": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "temperature": {
+      "type": "FLOAT",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "top_p": {
+      "type": "FLOAT",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "enable_advanced_reasoning": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "system_role": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "persona_prompt": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "disable_auto_suggest_questions": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "no_answer_message": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_limits": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "is_unlimited": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "monthly_message_limit": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "monthly_token_limit": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "max_token": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "rate_limit_per_minute": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "rate_limit_strategy": {
+      "type": "VARCHAR(20)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "max_file_size_mb": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "max_files_per_message": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_analytics_settings": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "enable_analytics": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "store_conversations": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "retention_days": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbots": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "user_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "users.id"
+      ]
+    },
+    "name": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "api_key": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "status": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "model_provider": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "model_name": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "model_region": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "config_version": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "auth_model": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "auth_api_url": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "allowed_origins": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "response_source": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "dynamic_user_fields": {
+      "type": "JSON",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "deleted_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_conversations": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "widget_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbot_widgets.id"
+      ]
+    },
+    "user_id": {
+      "type": "UUID",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": [
+        "users.id"
+      ]
+    },
+    "title": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "status": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "started_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "last_message_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "ended_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_messages": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "conversation_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbot_conversations.id"
+      ]
+    },
+    "role": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "content": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "attachments": {
+      "type": "JSONB",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "feedback": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "feedback_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "token_count": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "response_time_ms": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "moderation_flagged": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "moderation_score": {
+      "type": "FLOAT",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_complete": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_widgets": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "user_id": {
+      "type": "UUID",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": [
+        "users.id"
+      ]
+    },
+    "ip_address": {
+      "type": "VARCHAR(45)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "user_agent": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "browser": {
+      "type": "VARCHAR(100)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "os": {
+      "type": "VARCHAR(100)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "region": {
+      "type": "VARCHAR(100)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "country": {
+      "type": "VARCHAR(10)",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_blocked": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "widget_token_registry": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "widget_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbot_widgets.id"
+      ]
+    },
+    "token_jti": {
+      "type": "VARCHAR(64)",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "issued_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "expires_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "revoked": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "revoked_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_users": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "email": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "dynamic_fields_data": {
+      "type": "JSON",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_blocked": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "is_verified": {
+      "type": "BOOLEAN",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "opt": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "expires_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "deleted_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "user_auth_providers": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "user_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "users.id"
+      ]
+    },
+    "provider": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "provider_user_id": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "access_token": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "refresh_token": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "token_expires_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_files": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "file_name": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "original_file_name": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "s3_key": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "s3_url": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "mime_type": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "file_extension": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "file_size": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "content_hash": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "embedding_model": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "total_pages": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "total_chunks": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "total_tokens": {
+      "type": "INTEGER",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "status": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "processing_error": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "processed_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "updated_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "deleted_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "chatbot_file_chunks": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "file_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbot_files.id"
+      ]
+    },
+    "chunk_index": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "chunk_text": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "token_count": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "embedding_model": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "qdrant_point_id": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "metadata": {
+      "type": "JSONB",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  },
+  "ingestion_jobs": {
+    "id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": true,
+      "foreign_keys": []
+    },
+    "chatbot_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbots.id"
+      ]
+    },
+    "file_id": {
+      "type": "UUID",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": [
+        "chatbot_files.id"
+      ]
+    },
+    "job_type": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "status": {
+      "type": "VARCHAR",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "retry_count": {
+      "type": "INTEGER",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "started_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "completed_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "worker_id": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "error_message": {
+      "type": "VARCHAR",
+      "nullable": true,
+      "primary_key": false,
+      "foreign_keys": []
+    },
+    "created_at": {
+      "type": "TIMESTAMP WITHOUT TIME ZONE",
+      "nullable": false,
+      "primary_key": false,
+      "foreign_keys": []
+    }
+  }
+}

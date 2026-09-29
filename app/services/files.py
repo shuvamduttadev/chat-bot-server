@@ -82,4 +82,3 @@ async def persist_user_files(files: List[UploadFile]) -> Tuple[List[Dict], List[
         logger.info("Saved %s → %s (%d bytes)", original, stored, len(data))
 
     return file_refs, warnings
-

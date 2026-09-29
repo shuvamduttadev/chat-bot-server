@@ -1,0 +1,28 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: chatbot
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: chatbot_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://chatbot:test_password@localhost:5432/chatbot_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: uv run ruff check app worker tests scripts main.py
+      - run: uv run ruff format --check app worker tests scripts main.py
+      - run: uv run pytest
+      - run: uv run python -m scripts.db upgrade
+      - run: uv run python -m scripts.db downgrade 3b7c3e7ac2f4
+      - run: uv run python -m scripts.db upgrade

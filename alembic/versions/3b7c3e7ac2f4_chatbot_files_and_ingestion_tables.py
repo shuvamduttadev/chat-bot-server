@@ -28,7 +28,7 @@ def _uuid_col() -> sa.types.TypeEngine:
     bind = op.get_bind()
     if postgresql is not None and bind.dialect.name == "postgresql":
         return postgresql.UUID(as_uuid=True)
-    return sa.String(length=36)
+    return sa.Uuid()  # Match SQLAlchemy UUID storage on SQLite (32 hex characters).
 
 
 def _jsonb_col() -> sa.types.TypeEngine:

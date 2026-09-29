@@ -9,7 +9,6 @@ from qdrant_client.http import models as qm
 
 from app.core.config import QDRANT_URL
 
-
 COLLECTION_NAME = "chatbot_documents"
 
 

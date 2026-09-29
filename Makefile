@@ -1,27 +1,41 @@
-.PHONY: run dev test clean docker-build docker-up
+.PHONY: run dev worker test lint format docker-build docker-up db-migrate db-push db-check db-current db-history
 
 run:
-	uvicorn app.main:app --host 0.0.0.0 --port 8000
+	uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 dev:
-	uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+worker:
+	uv run python -m worker.main
 
 test:
-	pytest
+	uv run pytest
 
-clean:
-	python - <<'PY'
-import pathlib
-for pattern in ["**/__pycache__", "**/*.pyc", "**/*.pyo"]:
-    for path in pathlib.Path(".").glob(pattern):
-        if path.is_file():
-            path.unlink()
-        else:
-            path.rmdir()
-PY
+lint:
+	uv run ruff check app worker tests scripts main.py
+	uv run ruff format --check app worker tests scripts main.py
+
+format:
+	uv run ruff format app worker tests scripts main.py
+
+db-migrate:
+	uv run python -m scripts.db revision -m "$(message)"
+
+db-push:
+	uv run python -m scripts.db upgrade
+
+db-check:
+	uv run python -m scripts.db check
+
+db-current:
+	uv run python -m scripts.db current
+
+db-history:
+	uv run python -m scripts.db history
 
 docker-build:
-	docker build -t ai-support .
+	docker build -f deployment/Dockerfile -t ai-support .
 
 docker-up:
-	docker compose up --build
+	docker compose -f deployment/compose.yml up --build

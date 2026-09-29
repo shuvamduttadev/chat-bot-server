@@ -262,3 +262,7 @@ Add to `.github/workflows/deploy.yml`:
 ## License
 
 MIT
+## Chat services
+
+See [AWS.md](AWS.md) for Bedrock, SNS, private S3 storage, application permissions,
+and the frontend migration from Pusher to SNS subscribers or HTTP SSE.

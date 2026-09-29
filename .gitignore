@@ -16,3 +16,8 @@ server.zip
 .idea/
 .vscode/
 .DS_Store
+
+.ruff_cache/
+dist/
+
+.venv-aws-check/

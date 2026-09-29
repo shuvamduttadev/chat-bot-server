@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
-from sqlmodel import Session
+from sqlalchemy.orm import Session
 
 from app.core.config import QDRANT_URL, SEMANTIC_SEARCH_TOP_K, SYSTEM_PROMPT
 from app.core.logger import logger
@@ -98,4 +97,3 @@ STRICT RULES:
 CONTEXT:
 {context}
 """.strip()
-

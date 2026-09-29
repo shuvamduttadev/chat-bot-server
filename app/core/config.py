@@ -14,10 +14,17 @@ if DOTENV_PATH.exists():
 APP_NAME = "AI Support Agent"
 API_VERSION = "3.0.0"
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip() or None
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o")
-OPENAI_TIMEOUT = float(os.getenv("OPENAI_TIMEOUT", "60"))
+AWS_REGION = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "us-east-1"
+BEDROCK_REGION = os.getenv("BEDROCK_REGION", AWS_REGION)
+BEDROCK_CHAT_MODEL_ID = os.getenv("BEDROCK_CHAT_MODEL_ID", "").strip()
+BEDROCK_MAX_TOKENS = int(os.getenv("BEDROCK_MAX_TOKENS", "2048"))
+BEDROCK_TEMPERATURE = float(os.getenv("BEDROCK_TEMPERATURE", "0.7"))
+BEDROCK_READ_TIMEOUT = float(os.getenv("BEDROCK_READ_TIMEOUT", "120"))
+AWS_SNS_TOPIC_ARN = os.getenv("AWS_SNS_TOPIC_ARN", "").strip()
+AWS_SNS_REGION = os.getenv("AWS_SNS_REGION", AWS_REGION)
+SNS_CHUNK_SIZE = max(1, min(int(os.getenv("SNS_CHUNK_SIZE", "512")), 8192))
+AWS_S3_KMS_KEY_ID = os.getenv("AWS_S3_KMS_KEY_ID", "").strip()
+
 SYSTEM_PROMPT = os.getenv(
     "SYSTEM_PROMPT",
     "You are a helpful support agent. Answer concisely and helpfully. "
@@ -47,16 +54,29 @@ EMAIL_FROM = os.getenv("EMAIL_FROM", "no-reply@example.com")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "")
 
 ALLOWED_EXTS = {
-    "jpg", "jpeg", "png", "gif", "webp",
+    "jpg",
+    "jpeg",
+    "png",
+    "gif",
+    "webp",
     "pdf",
-    "txt", "csv",
-    "doc", "docx", "xls", "xlsx",
+    "txt",
+    "csv",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
 }
 IMAGE_EXTS = {
-    "jpg", "jpeg", "png", "gif", "webp",
+    "jpg",
+    "jpeg",
+    "png",
+    "gif",
+    "webp",
 }
 TEXT_EXTS = {
-    "txt", "csv",
+    "txt",
+    "csv",
 }
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
@@ -64,13 +84,16 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 # RAG / uploaded file knowledge system
 REDIS_URL = os.getenv("REDIS_URL", "").strip()
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "").strip()
-EMBEDDING_MODEL_REGION = os.getenv("EMBEDDING_MODEL_REGION", "").strip() or None
+EMBEDDING_MODEL_REGION = (
+    os.getenv("EMBEDDING_MODEL_REGION", BEDROCK_REGION).strip() or BEDROCK_REGION
+)
 EMBEDDING_CHUNK_SIZE = int(os.getenv("EMBEDDING_CHUNK_SIZE", "1000"))
 EMBEDDING_CHUNK_OVERLAP = int(os.getenv("EMBEDDING_CHUNK_OVERLAP", "400"))
 QDRANT_URL = os.getenv("QDRANT_URL", "").strip()
 SEMANTIC_SEARCH_TOP_K = int(os.getenv("SEMANTIC_SEARCH_TOP_K", "5"))
 AWS_S3_BUCKET = os.getenv("AWS_S3_BUCKET", "").strip()
-AWS_S3_BUCKET_REGION = os.getenv("AWS_S3_BUCKET_REGION", "").strip() or None
+AWS_S3_BUCKET_REGION = os.getenv("AWS_S3_BUCKET_REGION", AWS_REGION).strip() or AWS_REGION
+
 
 def _parse_allowed_origins(value: str) -> list[str]:
     fragments = [part.strip() for part in value.split(",") if part.strip()]
@@ -78,13 +101,8 @@ def _parse_allowed_origins(value: str) -> list[str]:
         return ["*"]
     return fragments
 
-ALLOWED_ORIGINS = _parse_allowed_origins(os.getenv("ALLOWED_ORIGINS", "*"))
 
-PUSHER_APP_ID = os.getenv("PUSHER_APP_ID", "").strip()
-PUSHER_KEY = os.getenv("PUSHER_KEY", "").strip()
-PUSHER_SECRET = os.getenv("PUSHER_SECRET", "").strip()
-PUSHER_CLUSTER = os.getenv("PUSHER_CLUSTER", "").strip()
-PUSHER_SSL = str(os.getenv("PUSHER_SSL", "true")).strip().lower() in {"1", "true", "yes", "on"}
+ALLOWED_ORIGINS = _parse_allowed_origins(os.getenv("ALLOWED_ORIGINS", "*"))
 
 UPLOAD_DIR = SERVER_ROOT / "uploads"
 HISTORY_DIR = SERVER_ROOT / "history"

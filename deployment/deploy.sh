@@ -4,8 +4,9 @@ set -e
 
 # Configuration
 STACK_NAME="fastapi-infrastructure"
-TEMPLATE_FILE="infrastructure.yaml"
-PARAMETERS_FILE="parameters.json"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE_FILE="$SCRIPT_DIR/infrastructure.yaml"
+PARAMETERS_FILE="$SCRIPT_DIR/parameters.json"
 REGION="ap-south-1"
 
 # Colors

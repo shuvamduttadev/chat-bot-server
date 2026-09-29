@@ -5,18 +5,18 @@ from typing import Optional, Tuple, Union
 
 import jwt
 from fastapi import HTTPException, status
-from sqlmodel import Session, select
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import WIDGET_JWT_ALGORITHM, WIDGET_SECRET_KEY, WIDGET_TOKEN_EXPIRE_DAYS
-from app.schemas.chatbot_widget import ChatbotWidget
-from app.schemas.widget_token_registry import WidgetTokenRegistry
-from app.schemas.chatbot_conversations import ChatbotConversation
+from app.models.chatbot_conversations import ChatbotConversation
+from app.models.chatbot_widget import ChatbotWidget
+from app.models.widget_token_registry import WidgetTokenRegistry
 from app.services.chatbot_services import get_chatbot_by_id
 
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
 
 
 def _parse_user_agent(user_agent: str) -> Tuple[Optional[str], Optional[str]]:
@@ -49,10 +49,12 @@ def _parse_user_agent(user_agent: str) -> Tuple[Optional[str], Optional[str]]:
     return browser, os_name
 
 
-def create_widget_token(*, widget_id: Union[uuid.UUID, str], chatbot_id: uuid.UUID) -> tuple[str, int, str]:
+def create_widget_token(
+    *, widget_id: Union[uuid.UUID, str], chatbot_id: uuid.UUID
+) -> tuple[str, int, str]:
     now = _utc_now()
     exp = now + timedelta(days=WIDGET_TOKEN_EXPIRE_DAYS)
-    
+
     # Generate unique JTI (JWT ID) for token revocation
     jti = secrets.token_urlsafe(48)
 
@@ -67,6 +69,7 @@ def create_widget_token(*, widget_id: Union[uuid.UUID, str], chatbot_id: uuid.UU
 
     token = jwt.encode(payload, WIDGET_SECRET_KEY, algorithm=WIDGET_JWT_ALGORITHM)
     return token, payload["exp"], jti
+
 
 def verify_widget_token(
     session: Session,
@@ -115,10 +118,8 @@ def verify_widget_token(
         # )
 
     # Check registry (revocation tracking)
-    registry = session.exec(
-        select(WidgetTokenRegistry).where(
-            WidgetTokenRegistry.token_jti == token_jti
-        )
+    registry = session.scalars(
+        select(WidgetTokenRegistry).where(WidgetTokenRegistry.token_jti == token_jti)
     ).first()
 
     if not registry or registry.revoked:
@@ -134,20 +135,18 @@ def verify_widget_token(
     # Validate widget UUID
     try:
         widget_uuid = uuid.UUID(widget_id)
-    except ValueError:
+    except ValueError, TypeError, AttributeError:
         return None, None, None
 
     widget = session.get(ChatbotWidget, widget_uuid)
-    if not widget:
+    if not widget or widget.chatbot_id != expected_chatbot_id or registry.widget_id != widget.id:
         return None, None, None
 
     # Optional: check blocked
     if widget.is_blocked:
         return None, None, None
 
-    # Update last seen (Removed because field does not exist)
-    session.add(widget)
-    session.commit()
+    # Token verification is read-only; avoid a commit on every widget request.
 
     return widget, token, int(expires_at.timestamp())
 
@@ -160,7 +159,7 @@ def register_widget(
     user_agent: Optional[str],
     cookies: dict[str, str],
 ) -> tuple[ChatbotWidget, str, int, any]:
-    
+
     chatbot = get_chatbot_by_id(session, chatbot_id)
     if not chatbot or getattr(chatbot, "deleted_at", None) is not None:
         raise HTTPException(status_code=404, detail="Chatbot not found.")
@@ -197,8 +196,7 @@ def register_widget(
     )
 
     session.add(widget)
-    session.commit()
-    session.refresh(widget)
+    session.flush()  # Persist widget and token registry in one transaction.
 
     token, exp, jti = create_widget_token(
         widget_id=widget.id,
@@ -218,6 +216,7 @@ def register_widget(
 
     return widget, token, exp, chatbot
 
+
 def create_conversation_for_widget(
     session: Session,
     *,
@@ -227,26 +226,26 @@ def create_conversation_for_widget(
     widget = session.get(ChatbotWidget, widget_id)
     if not widget:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Widget not found.")
-    
+
     if widget.is_blocked:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget is blocked.")
-    
+
     if str(widget.chatbot_id) != str(chatbot_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Widget does not belong to the expected chatbot.",
         )
-    
+
     conversation = ChatbotConversation(
         chatbot_id=chatbot_id,
         widget_id=widget_id,
         status="active",
     )
-    
+
     session.add(conversation)
     session.commit()
     session.refresh(conversation)
-    
+
     return conversation
 
 
@@ -256,5 +255,4 @@ def get_conversations_by_widget(
     widget_id: uuid.UUID,
 ) -> list[ChatbotConversation]:
     statement = select(ChatbotConversation).where(ChatbotConversation.widget_id == widget_id)
-    return list(session.exec(statement))
-
+    return list(session.scalars(statement))

@@ -1,22 +1,18 @@
 # app/api/v1/routes/chatbot_ui.py
 
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status, Form
-from sqlmodel import Session
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user_id
 from app.db.session import get_session
-
-from app.schemas.chatbot import Chatbot
-from app.types.chatbot_ui_types import (
+from app.models.chatbot import Chatbot
+from app.schemas.api_response_types import APIResponse
+from app.schemas.chatbot_ui_types import (
     ChatbotUIResponse,
     ChatbotUIUpdateRequest,
 )
-
-from app.types.api_response_types import APIResponse
-
 from app.services.chatbot_services import get_chatbot_by_id
 from app.services.chatbot_ui_services import (
     get_or_create_ui_settings,
@@ -30,6 +26,7 @@ router = APIRouter(prefix="/chatbot/appearance", tags=["Chatbot Appearance"])
 # Ownership Helper
 # ============================================================
 
+
 def _get_owned_chatbot(
     session: Session,
     chatbot_id: uuid.UUID,
@@ -37,11 +34,7 @@ def _get_owned_chatbot(
 ) -> Chatbot:
     chatbot = get_chatbot_by_id(session, chatbot_id)
 
-    if (
-        not chatbot
-        or chatbot.deleted_at is not None
-        or chatbot.user_id != user_id
-    ):
+    if not chatbot or chatbot.deleted_at is not None or chatbot.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chatbot not found.",
@@ -53,6 +46,7 @@ def _get_owned_chatbot(
 # ============================================================
 # Get Appearance Settings
 # ============================================================
+
 
 @router.get(
     "/{chatbot_id}",

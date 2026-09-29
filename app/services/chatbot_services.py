@@ -5,17 +5,18 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from sqlmodel import Session, select
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.schemas.chatbot import Chatbot
-from app.schemas.chatbot_conversations import ChatbotConversation
-from app.schemas.chatbot_messages import ChatbotMessage
-
-from app.types.chatbot_types import ChatbotMessageResponse
+from app.models.chatbot import Chatbot
+from app.models.chatbot_conversations import ChatbotConversation
+from app.models.chatbot_messages import ChatbotMessage
+from app.schemas.chatbot_types import ChatbotMessageResponse
 
 # ============================================================
 # Utility Helpers
 # ============================================================
+
 
 def _generate_api_key() -> str:
     """
@@ -34,6 +35,7 @@ def _utc_now() -> datetime:
 # ============================================================
 # Chatbot CRUD Operations
 # ============================================================
+
 
 def create_chatbot(
     session: Session,
@@ -87,7 +89,7 @@ def list_chatbots(
     if user_id:
         statement = statement.where(Chatbot.user_id == user_id)
 
-    return list(session.exec(statement))
+    return list(session.scalars(statement))
 
 
 def update_chatbot(
@@ -137,51 +139,6 @@ def archive_chatbot(
 # Conversation Management
 # ============================================================
 
-def get_or_create_conversation(
-    session: Session,
-    *,
-    chatbot_id: uuid.UUID,
-    session_id: str,
-    user_identifier: Optional[str] = None,
-) -> ChatbotConversation:
-    """
-    Retrieve an existing conversation or create a new one.
-    """
-
-    statement = select(ChatbotConversation).where(
-        ChatbotConversation.chatbot_id == chatbot_id,
-        ChatbotConversation.session_id == session_id,
-    )
-
-    conversation = session.exec(statement).first()
-
-    if conversation:
-        # Update user_identifier if provided and missing
-        if user_identifier and not conversation.user_identifier:
-            conversation.user_identifier = user_identifier
-            session.add(conversation)
-            session.commit()
-            session.refresh(conversation)
-
-        return conversation
-
-    # Create new conversation
-    conversation = ChatbotConversation(
-        chatbot_id=chatbot_id,
-        session_id=session_id,
-        user_identifier=user_identifier,
-    )
-
-    session.add(conversation)
-    session.commit()
-    session.refresh(conversation)
-
-    return conversation
-
-
-# ============================================================
-# Message Management
-# ============================================================
 
 def add_message(
     session: Session,
@@ -204,6 +161,9 @@ def add_message(
         response_time_ms=response_time_ms,
     )
 
+    conversation = session.get(ChatbotConversation, conversation_id)
+    if conversation is not None:
+        conversation.last_message_at = _utc_now()
     session.add(message)
     session.commit()
     session.refresh(message)
@@ -217,6 +177,7 @@ def list_messages(
     conversation_id: uuid.UUID,
     limit: int = 200,
     offset: int = 0,
+    newest: bool = False,
 ) -> list[ChatbotMessageResponse]:
     """
     Fetch conversation messages in chronological order.
@@ -225,9 +186,13 @@ def list_messages(
     statement = (
         select(ChatbotMessage)
         .where(ChatbotMessage.conversation_id == conversation_id)
-        .order_by(ChatbotMessage.created_at.asc())
+        .order_by(
+            ChatbotMessage.created_at.desc() if newest else ChatbotMessage.created_at.asc(),
+            ChatbotMessage.id.desc() if newest else ChatbotMessage.id.asc(),
+        )
         .offset(offset)
         .limit(limit)
     )
 
-    return list(session.exec(statement))
+    messages = list(session.scalars(statement))
+    return list(reversed(messages)) if newest else messages

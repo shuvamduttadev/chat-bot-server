@@ -1,0 +1,13 @@
+.git
+.venv
+.venv-aws-check
+.env
+.env.*
+not used
+tests
+uploads
+history
+**/__pycache__
+*.db
+dist
+.ruff_cache

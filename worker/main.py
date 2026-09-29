@@ -20,14 +20,14 @@ from typing import Any
 from langchain_community.document_loaders import Docx2txtLoader, PyPDFLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client.http import models as qm
-from sqlmodel import Session
+from sqlalchemy.orm import Session
 
 from app.core.config import EMBEDDING_CHUNK_OVERLAP, EMBEDDING_CHUNK_SIZE
 from app.core.logger import logger
 from app.db.session import engine
+from app.models.ingestion_jobs import IngestionJob
 from app.services.chatbot_file_services import (
     add_chunk,
-    get_file,
     set_file_status,
     set_job_status,
 )
@@ -35,7 +35,6 @@ from app.services.embedding_service import get_embeddings
 from app.services.qdrant_service import ensure_collection, upsert_points
 from app.services.redis_queue import ack_job, requeue_job, reserve_job
 from app.services.s3_service import download_to_path
-from app.schemas.ingestion_jobs import IngestionJob
 
 
 def _worker_id() -> str:

@@ -211,7 +211,7 @@ def upgrade() -> None:
     sa.Column('conversation_id', sa.Uuid(), nullable=False),
     sa.Column('role', sa.String(), nullable=False),
     sa.Column('content', sa.String(), nullable=True),
-    sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+    sa.Column('attachments', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"), nullable=True),
     sa.Column('feedback', sa.String(), nullable=True),
     sa.Column('feedback_at', sa.DateTime(), nullable=True),
     sa.Column('token_count', sa.Integer(), nullable=True),

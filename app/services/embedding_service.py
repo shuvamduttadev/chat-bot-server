@@ -17,4 +17,3 @@ def get_embeddings():
         model_id=EMBEDDING_MODEL,
         region_name=EMBEDDING_MODEL_REGION,
     )
-

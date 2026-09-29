@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Optional
 
 try:
@@ -11,7 +11,6 @@ except ModuleNotFoundError:  # pragma: no cover
     redis = None  # type: ignore
 
 from app.core.config import REDIS_URL
-
 
 DEFAULT_QUEUE_KEY = "rag:ingestion:queue"
 DEFAULT_PROCESSING_KEY = "rag:ingestion:processing"
@@ -23,6 +22,7 @@ class QueueItem:
     payload: dict[str, Any]
 
 
+@lru_cache(maxsize=1)
 def get_redis():
     if not REDIS_URL:
         raise RuntimeError("REDIS_URL is not configured.")

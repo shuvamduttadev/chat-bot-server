@@ -1,72 +1,128 @@
-# AI Support Agent Backend
+# Chatbot Backend
 
-Opinionated FastAPI backend that streams SSE-based chat responses while keeping uploads and history lightweight. The project now follows a modular structure to make it easier to extend each layer (API, services, config) independently.
+FastAPI backend with SQLAlchemy 2 ORM, Pydantic request/response schemas,
+SQLite/PostgreSQL, Redis ingestion jobs, private S3 document storage, Qdrant
+retrieval, and LangChain Bedrock chat with SNS events and optional HTTP SSE delivery.
 
-## Layout
+## Structure
 
-```
-server/
-├── app/                  # FastAPI app package (router, services, core helpers)
-│   ├── api/              # Request routers (versioned)
-│   ├── services/         # Business logic (history, file handling, LLM context)
-│   ├── core/             # Configuration, logger, OpenAI client helpers
-│   ├── schemas/          # Pydantic models (expand as needed)
-│   └── tests/            # Unit tests targeting app internals
-├── history/              # Serializable chat history per session
-├── uploads/              # Files uploaded alongside chat turns
-├── scripts/              # Small utilities (history pruning, maintenance)
-├── tests/                # API-level smoke tests using FastAPI TestClient
-├── .env / .env.example   # Environment variables
-├── requirements.txt      # Runtime dependencies (used by Docker + CI)
-├── pyproject.toml        # Build metadata (mirrors requirements)
-├── Dockerfile / docker-compose.yml  # Containerized dev flow
-├── Makefile              # Aliases for running, testing, cleaning
-└── main.py               # Lightweight entrypoint (`uvicorn main:app` still works)
+```text
+app/
+  api/v1/       # Dependencies, router, and active HTTP endpoints
+  core/         # Configuration, logging, shared Bedrock chat models
+  db/           # Declarative base, session lifecycle, column serialization
+  models/       # SQLAlchemy database models
+  schemas/      # Pydantic API contracts
+  services/     # Business logic and external service adapters
+worker/         # Document ingestion process
+alembic/        # Versioned schema migrations
+scripts/        # Database CLI and history maintenance
+tests/         # Isolated unit/API tests and compatibility snapshots
+deployment/    # Docker, Compose, AWS infrastructure scripts
+not used/       # Archived code and reference material; excluded from runtime
 ```
 
-## Getting started
+The API retains `/v1` routes, `/api/health`, and `/`. OpenAPI is available at
+`/docs`. `main:app` remains a compatibility entry point. New code should import
+ORM models from `app.models` and API schemas from `app.schemas`.
 
-1. Copy `.env.example` to `.env` and fill in credentials (OpenAI key, optional base URL, etc.).
-2. Install the dependencies:
+## Local development
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
+Use Python 3.14 and uv:
+
+```sh
+uv sync --locked
+uv run uvicorn app.main:app --reload
+uv run python -m worker.main
 ```
 
-3. Run locally:
+Configure a local `.env` using the variable names in `app/core/config.py`.
+SQLite is supported and is the local default. Set `DATABASE_URL=sqlite:///./app.db`
+in `.env` to use a database file in the repository root. Run
+`uv run python -m scripts.db upgrade` once to create its tables before generating
+new revisions. SQLite schema changes use Alembic batch migrations.
+For PostgreSQL set `DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE`.
+Configure `JWT_SECRET_KEY`, `WIDGET_SECRET_KEY`, `BEDROCK_CHAT_MODEL_ID`,
+`BEDROCK_REGION`, `AWS_SNS_TOPIC_ARN`, and `ALLOWED_ORIGINS`. Ingestion additionally
+needs `REDIS_URL`, `QDRANT_URL`, `AWS_S3_BUCKET`, `AWS_S3_BUCKET_REGION`,
+`EMBEDDING_MODEL`, and AWS credentials/role permissions.
+See [AWS setup and frontend changes](deployment/AWS.md) and
+[example configuration](deployment/aws.env.example). Keep credentials out of Git.
 
-```powershell
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+`requirements.txt` lists direct runtime dependencies for pip/Docker; `uv.lock`
+locks the complete development dependency graph. Update both dependency
+manifests together and regenerate the lockfile with `uv lock`.
+
+## Database migrations
+
+Run commands from the repository root, targeting the intended database:
+
+```sh
+uv run python -m scripts.db current
+uv run python -m scripts.db history
+uv run python -m scripts.db revision -m "describe schema change"
+uv run python -m scripts.db upgrade --sql   # review generated SQL offline
+uv run python -m scripts.db push           # alias for upgrade head
+uv run python -m scripts.db check          # compare database and ORM metadata
 ```
 
-The root-level `main.py` still imports `app.main.app`, so the previous `uvicorn main:app` command continues to work as a compatibility shim.
+Equivalent Alembic commands are `alembic revision --autogenerate -m "..."`,
+`alembic upgrade head`, and `alembic check`. Apply pending migrations before
+creating a new revision; always review autogenerated changes. Existing migration
+history is retained. The ORM replacement preserves existing column definitions;
+the new migration adds indexes for message history and file listings.
 
-## API surface
+For SQLite, run upgrades against the database directly. `upgrade --sql` is for
+PostgreSQL: SQLite batch migrations need live table reflection and cannot render
+the complete historical chain offline. A revision describes model changes; it
+does not apply them. Use a meaningful message instead of the placeholder
+`"describe change"`.
 
-| Path | Description |
-| ---- | ----------- |
-| `GET /` | Service health + version payload. |
-| `GET /api/health` | Production-ready health check (mirrors `/`). |
-| `POST /api/chat/stream` | Multipart chat + file upload streaming endpoint (SSE). |
-| `GET /api/history/{session_id}` | Stream history JSON for a session. |
-| `DELETE /api/history/{session_id}` | Clear cached history file. |
+Some historical migrations differ from the old models in timestamp time zones,
+text types, and string lengths. Review those differences against your deployed
+database before accepting autogenerated reconciliation changes; this refactor
+does not silently alter existing column types.
 
-## Testing & maintenance
+Rollback one revision with `uv run python -m scripts.db downgrade -1` after
+reviewing its data impact. Alembic has no `flush` command: `Session.flush()` sends
+pending SQL within a transaction, while `commit()` persists it. A database reset
+would destroy data and is deliberately not aliased to `push` or `flush`.
 
-- Run unit + API tests: `pytest`
-- Prune stale histories: `python scripts/cleanup_history.py --days 7`
+## Validation
 
-## Docker / Make targets
+```sh
+uv run pytest
+uv run ruff check app worker tests scripts main.py
+uv run ruff format --check app worker tests scripts main.py
+uv build
+```
 
-- `docker build -t ai-support .`
-- `docker compose up --build`
-- `make run` → starts `uvicorn app.main:app`
-- `make dev` → `uvicorn` with `--reload`
-- `make test` → `pytest`
+Tests override `.env` database settings and use isolated SQLite with foreign keys.
+They cover API contracts, ORM columns, authentication, widget ownership, uploads,
+recent context, and migration SQL/index operations. CI additionally runs the
+migration chain and index rollback against PostgreSQL. SQLite tests do not replace
+PostgreSQL integration testing or live AWS service validation.
 
-## Notes
+## Deployment and operational notes
 
-- Uploads go to `uploads/` and history JSON files live in `history/` so the LLM context builder can replay and stream the last N turns while only loading attachments on demand.
-- Configuration defaults live in `app/core/config.py`, and helper services break the previous `main.py` logic into testable units.
+```sh
+docker build -f deployment/Dockerfile -t ai-support .
+docker compose -f deployment/compose.yml up --build
+```
+
+Compose starts PostgreSQL, Redis, Qdrant, a migration job, API, and ingestion worker.
+Its database credentials are development defaults. Run migrations once per release
+before scaling API/worker replicas; review index-build locking on large tables.
+AWS deployment scripts live under `deployment/`; review their account-specific
+parameters before use. GitHub workflow entry points remain under `.github/workflows/`.
+
+Blocking database/SDK work runs outside the async streaming loop. Each background
+operation owns its database session. Bedrock models, SNS, Redis, and S3 clients are reused;
+message context uses the latest configured turns and chunk inserts commit as a
+batch. Browser SSE delivery requires the owning widget cookie. SNS subscribers
+receive versioned events; the Pusher authentication route has been retired.
+
+Chat replies use tracked in-process background tasks: graceful shutdown waits for
+them, but a process crash can still lose an unfinished reply. Durable chat delivery,
+queue recovery, rate limits, load testing, and production monitoring remain deployment
+concerns. No throughput or latency improvement is claimed without a benchmark.

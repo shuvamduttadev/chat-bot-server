@@ -1,38 +1,40 @@
-import asyncio
+import json
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlmodel import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
-from app.db.session import engine, get_session
-from app.services.chatbot_services import get_chatbot_by_id, add_message, list_messages
-from app.services.widget_services import (
-    register_widget,
-    verify_widget_token,
-    create_conversation_for_widget,
-    get_conversations_by_widget,
+from app.core.config import (
+    AWS_SNS_TOPIC_ARN,
+    BEDROCK_CHAT_MODEL_ID,
+    BEDROCK_REGION,
+    WIDGET_TOKEN_EXPIRE_DAYS,
 )
-from app.schemas.chatbot_ui_settings import ChatbotUISettings
-from app.core.config import FRONTEND_URL, WIDGET_TOKEN_EXPIRE_DAYS
-from app.types.api_response_types import APIResponse
-from app.types.widget_types import (
-    WidgetRegisterRequest,
-    WidgetRegisterResponse,
-    WidgetVerifyResponse,
+from app.db.serialization import column_defaults, column_values
+from app.db.session import get_session
+from app.models.chatbot_ui_settings import ChatbotUISettings
+from app.schemas.api_response_types import APIResponse
+from app.schemas.chatbot_types import ChatbotMessageResponse
+from app.schemas.widget_types import (
+    ConversationListItem,
+    ConversationListResponse,
     ConversationStartRequest,
     ConversationStartResponse,
-    ConversationListResponse,
-    ConversationListItem,
     MessageSendRequest,
     MessageSendResponse,
+    WidgetRegisterRequest,
+    WidgetRegisterResponse,
 )
-from app.types.chatbot_types import ChatbotMessageResponse
-from app.core.config import OPENAI_MODEL
-from app.services.pusher_services import pusher_trigger
-from app.services.streaming import stream_chat
-from app.services.context import build_llm_messages
-from app.services.rag_retrieval import build_rag_system_prompt
+from app.services.chatbot_services import add_message, get_chatbot_by_id, list_messages
+from app.services.widget_chat import reply_events, stream_widget_reply
+from app.services.widget_services import (
+    create_conversation_for_widget,
+    get_conversations_by_widget,
+    register_widget,
+    verify_widget_token,
+)
 
 router = APIRouter(prefix="/chatbot/widgets", tags=["Widget"])
 
@@ -66,7 +68,7 @@ def register_widget_route(
         chatbot_id=payload.chatbot_id,
         ip_address=_get_client_ip(request),
         user_agent=request.headers.get("user-agent"),
-        cookies=request.cookies
+        cookies=request.cookies,
     )
 
     response.set_cookie(
@@ -81,13 +83,18 @@ def register_widget_route(
 
     # 1. Config
     ui = chatbot.ui_settings or ChatbotUISettings()
-    chatbot_dict = chatbot.model_dump()
+    ui_values = column_values(ui) if chatbot.ui_settings else column_defaults(ChatbotUISettings)
+    # The former Pydantic-backed ORM omitted null UI fields under exclude_none.
+    ui_payload = {key: value for key, value in ui_values.items() if value is not None}
+    chatbot_dict = column_values(chatbot)
     chatbot_dict.pop("api_key", None)
     chatbot_dict.pop("user_id", None)
 
     # 2. Conversations
+    if not widget:
+        raise HTTPException(status_code=403, detail="Invalid or expired widget token.")
     conversations = get_conversations_by_widget(session, widget_id=widget.id)
-    
+
     items = [
         ConversationListItem(
             id=conv.id,
@@ -110,11 +117,10 @@ def register_widget_route(
             widget_token=token,
             expires_at=exp,
             chatbot=chatbot_dict,
-            ui=ui,
+            ui=ui_payload,
             conversations=items,
         ),
     )
-
 
 
 @router.post(
@@ -122,14 +128,25 @@ def register_widget_route(
     response_model=APIResponse[MessageSendResponse],
     response_model_exclude_none=True,
 )
-async def send_widget_message(
+def send_widget_message(
     payload: MessageSendRequest,
+    background_tasks: BackgroundTasks,
     request: Request,
     session: Session = Depends(get_session),
 ):
+    args = _prepare_widget_message(payload, request, session)
+    background_tasks.add_task(stream_widget_reply, *args)
+    return APIResponse(
+        success=True, data=MessageSendResponse(message_id=args[2], status="processing")
+    )
+
+
+def _prepare_widget_message(payload: MessageSendRequest, request: Request, session: Session):
     token = request.cookies.get("widget_token")
     if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Widget token required.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Widget token required."
+        )
 
     widget, token, exp = verify_widget_token(
         session,
@@ -140,81 +157,71 @@ async def send_widget_message(
     # if not is_valid or not widget_id:
     #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid widget token.")
 
+    if not widget:
+        raise HTTPException(status_code=403, detail="Invalid or expired widget token.")
+
     # validate conversation exists and belongs to widget
-    from app.schemas.chatbot_conversations import ChatbotConversation
+    from app.models.chatbot_conversations import ChatbotConversation
+
     conversation = session.get(ChatbotConversation, payload.conversation_id)
     if not conversation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
 
     if str(conversation.widget_id) != str(widget.id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation.")
-
-    if getattr(conversation, "status", "active") != "active":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Conversation is not active.")
-
-    # insert user message
-    message = add_message(session, conversation_id=conversation.id, role="user", content=payload.message)
-
-    # mark conversation as incomplete and update last_message_at
-    from datetime import datetime, timezone
-    conversation.last_message_at = datetime.now(timezone.utc)
-    # conversation.is_complete = False
-    session.add(conversation)
-    session.commit()
-
-    # background LLM streaming task
-    async def _stream_and_publish_for_widget(conversation_id: uuid.UUID, chatbot_id: uuid.UUID, message_id: uuid.UUID):
-        from sqlmodel import Session as SQLSession
-
-        channel_name = f"private-session-{conversation_id}"
-        assistant_chunks: list[str] = []
-
-        with SQLSession(engine) as bg_sess:
-            messages = list_messages(bg_sess, conversation_id=conversation_id, limit=500, offset=0)
-            turns = [{"role": m.role, "content": m.content or ""} for m in messages]
-            system_prompt = build_rag_system_prompt(
-                session=bg_sess,
-                chatbot_id=chatbot_id,
-                user_message=payload.message,
-            )
-            llm_messages = build_llm_messages(turns, system_prompt=system_prompt)
-
-        pusher_trigger(
-            channel=channel_name,
-            event="status",
-            data={"type": "status", "message": "connected", "chatbot_id": str(chatbot_id), "conversation_id": str(conversation_id)},
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation."
         )
 
+    if getattr(conversation, "status", "active") != "active":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Conversation is not active."
+        )
+
+    chatbot = get_chatbot_by_id(session, payload.chatbot_id)
+    if not chatbot or chatbot.deleted_at is not None or chatbot.status != "active":
+        raise HTTPException(status_code=404, detail="Active chatbot not found.")
+    # Legacy provider settings cannot route requests back to OpenAI. Use the
+    # deployment default until that chatbot is explicitly configured for Bedrock.
+    use_override = (chatbot.model_provider or "").lower() in {"bedrock", "aws_bedrock", "aws"}
+    model_id = (chatbot.model_name if use_override else None) or BEDROCK_CHAT_MODEL_ID
+    region = (chatbot.model_region if use_override else None) or BEDROCK_REGION
+    if not model_id or not AWS_SNS_TOPIC_ARN:
+        raise HTTPException(
+            status_code=503, detail="Bedrock chat model and SNS topic must be configured."
+        )
+    message = add_message(
+        session, conversation_id=conversation.id, role="user", content=payload.message
+    )
+    ids = (conversation.id, payload.chatbot_id, message.id, payload.message, model_id, region)
+    # add_message refreshes its record; end that read transaction before waiting
+    # for model/network work. Streaming must not hold a SQLite read lock.
+    session.commit()
+    return ids
+
+
+@router.post("/message/stream", response_class=StreamingResponse)
+def stream_widget_message(
+    payload: MessageSendRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    args = _prepare_widget_message(payload, request, session)
+
+    async def events():
+        stream = reply_events(*args)
         try:
-            async for delta in stream_chat(llm_messages, payload.model if (getattr(payload, 'model', None)) else OPENAI_MODEL):
-                assistant_chunks.append(delta)
-                pusher_trigger(
-                    channel=channel_name,
-                    event="message.chunk",
-                    data={"message_id": str(message_id), "chunk": delta, "is_final": False},
-                )
+            async for item in stream:
+                data = json.dumps(item, separators=(",", ":"))
+                yield f"id: {item['message_id']}:{item['sequence']}\nevent: {item['event']}\ndata: {data}\n\n"
+        finally:
+            # Cancellation closes the Bedrock stream; do not leave a detached task.
+            await stream.aclose()
 
-        except Exception as exc:
-            pusher_trigger(channel=channel_name, event="message.chunk", data={"message_id": str(message_id), "chunk": "", "is_final": True})
-        else:
-            assistant_text = "".join(assistant_chunks).strip()
-            if assistant_text:
-                with SQLSession(engine) as bg_sess:
-                    add_message(bg_sess, conversation_id=conversation_id, role="assistant", content=assistant_text)
-                    # mark conversation complete and update last_message_at
-                    conv = bg_sess.get(ChatbotConversation, conversation_id)
-                    if conv:
-                        from datetime import datetime, timezone
-                        conv.last_message_at = datetime.now(timezone.utc)
-                        bg_sess.add(conv)
-                        bg_sess.commit()
-
-            pusher_trigger(channel=channel_name, event="message.chunk", data={"message_id": str(message_id), "chunk": "", "is_final": True})
-
-    asyncio.create_task(_stream_and_publish_for_widget(conversation.id, payload.chatbot_id, message.id))
-
-    return APIResponse(success=True, data=MessageSendResponse(message_id=message.id, status="processing"))
-
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(
@@ -240,6 +247,9 @@ def start_conversation_route(
         expected_chatbot_id=payload.chatbot_id,
     )
 
+    if not widget:
+        raise HTTPException(status_code=403, detail="Invalid or expired widget token.")
+
     conversation = create_conversation_for_widget(
         session,
         widget_id=widget.id,
@@ -254,10 +264,8 @@ def start_conversation_route(
         ),
     )
 
-@router.get(
-    "/conversations",
-    response_model=APIResponse[ConversationListResponse]
-)
+
+@router.get("/conversations", response_model=APIResponse[ConversationListResponse])
 def list_conversations_route(
     chatbot_id: uuid.UUID,
     request: Request,
@@ -282,8 +290,10 @@ def list_conversations_route(
     #         detail="Invalid widget token.",
     #     )
 
+    if not widget:
+        raise HTTPException(status_code=403, detail="Invalid or expired widget token.")
     conversations = get_conversations_by_widget(session, widget_id=widget.id)
-    
+
     items = [
         ConversationListItem(
             id=conv.id,
@@ -302,10 +312,8 @@ def list_conversations_route(
         data=ConversationListResponse(conversations=items),
     )
 
-@router.get(
-    "/conversation/messages",
-    response_model=APIResponse[list[ChatbotMessageResponse]]
-)
+
+@router.get("/conversation/messages", response_model=APIResponse[list[ChatbotMessageResponse]])
 def get_conversation_messages_route(
     conversation_id: uuid.UUID,
     request: Request,
@@ -319,7 +327,8 @@ def get_conversation_messages_route(
         )
 
     # validate conversation exists
-    from app.schemas.chatbot_conversations import ChatbotConversation
+    from app.models.chatbot_conversations import ChatbotConversation
+
     conversation = session.get(ChatbotConversation, conversation_id)
     if not conversation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
@@ -330,19 +339,20 @@ def get_conversation_messages_route(
         expected_chatbot_id=conversation.chatbot_id,
     )
 
-    if not widget.id:
+    if not widget or not widget.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid widget token.",
         )
 
-    
     # validate widget is part of conversation
     if str(conversation.widget_id) != str(widget.id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Widget not part of this conversation."
+        )
 
     messages = list_messages(session, conversation_id=conversation_id, limit=200, offset=0)
-    
+
     return APIResponse(
         success=True,
         data=messages,

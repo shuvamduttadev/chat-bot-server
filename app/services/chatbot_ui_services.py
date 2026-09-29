@@ -4,15 +4,17 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlmodel import Session, select
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.schemas.chatbot import Chatbot
-from app.schemas.chatbot_ui_settings import ChatbotUISettings
-from app.types.chatbot_ui_types import ChatbotUIUpdateRequest
+from app.models.chatbot import Chatbot
+from app.models.chatbot_ui_settings import ChatbotUISettings
+from app.schemas.chatbot_ui_types import ChatbotUIUpdateRequest
 
 # ============================================================
 # Utilities
 # ============================================================
+
 
 def _utc_now():
     return datetime.now(timezone.utc)
@@ -20,7 +22,7 @@ def _utc_now():
 
 def _hex_to_rgb(hex_color: str):
     hex_color = hex_color.lstrip("#")
-    return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+    return tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
 
 
 def _rgb_to_hex(rgb):
@@ -47,16 +49,15 @@ def _lighten_color(hex_color: str, factor: float = 1.2):
 # CRUD
 # ============================================================
 
+
 def get_ui_settings(
     session: Session,
     chatbot_id: uuid.UUID,
 ) -> Optional[ChatbotUISettings]:
 
-    statement = select(ChatbotUISettings).where(
-        ChatbotUISettings.chatbot_id == chatbot_id
-    )
+    statement = select(ChatbotUISettings).where(ChatbotUISettings.chatbot_id == chatbot_id)
 
-    return session.exec(statement).first()
+    return session.scalars(statement).first()
 
 
 def get_or_create_ui_settings(
@@ -106,7 +107,6 @@ def update_ui_settings(
     if payload.text_color:
         settings.text_color_dark = payload.text_color
         settings.text_color_light = _lighten_color(payload.text_color, 1.4)
-
 
     chatbot.config_version = (chatbot.config_version or 1) + 1
     chatbot.updated_at = _utc_now()

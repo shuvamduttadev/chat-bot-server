@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Dict, List
 
 from ..core.config import CONTEXT_TURNS, IMAGE_EXTS, SYSTEM_PROMPT, TEXT_EXTS, UPLOAD_DIR
