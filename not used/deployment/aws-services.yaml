@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Private RAG storage, SNS chat events, and scoped application permissions
+Description: Private RAG storage, SQS ingestion, and scoped application permissions
 
 Parameters:
   BedrockModelResourceArns:
@@ -48,8 +48,20 @@ Resources:
             Condition:
               Bool:
                 aws:SecureTransport: false
-  ChatEventsTopic:
-    Type: AWS::SNS::Topic
+  IngestionDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  IngestionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 3600
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt IngestionDeadLetterQueue.Arn
+        maxReceiveCount: 5
   ApplicationPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -64,8 +76,8 @@ Resources:
             Action: bedrock:GetInferenceProfile
             Resource: !Ref BedrockProfileResourceArns
           - Effect: Allow
-            Action: sns:Publish
-            Resource: !Ref ChatEventsTopic
+            Action: [sqs:SendMessage, sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility]
+            Resource: !GetAtt IngestionQueue.Arn
           - Effect: Allow
             Action: [s3:GetObject, s3:PutObject, s3:AbortMultipartUpload]
             Resource: !Sub '${DocumentsBucket.Arn}/chatbots/*'
@@ -73,7 +85,7 @@ Resources:
 Outputs:
   DocumentsBucketName:
     Value: !Ref DocumentsBucket
-  ChatEventsTopicArn:
-    Value: !Ref ChatEventsTopic
+  IngestionQueueUrl:
+    Value: !Ref IngestionQueue
   ApplicationPolicyArn:
     Value: !Ref ApplicationPolicy

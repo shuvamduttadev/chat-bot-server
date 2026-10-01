@@ -1,242 +1,308 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'Complete FastAPI Infrastructure - ECS Fargate, ALB, CloudFront in ap-south-1'
-
-Metadata:
-  AWS::CloudFormation::Interface:
-    ParameterGroups:
-      - Label:
-          default: "Project Configuration"
-        Parameters:
-          - ProjectName
-          - Environment
-      - Label:
-          default: "Container Configuration"
-        Parameters:
-          - ContainerImage
-          - ContainerPort
-          - HealthCheckPath
-      - Label:
-          default: "ECS Configuration"
-        Parameters:
-          - TaskCpu
-          - TaskMemory
-          - DesiredCount
-          - MinCapacity
-          - MaxCapacity
-      - Label:
-          default: "Network Configuration"
-        Parameters:
-          - VpcId
-          - Subnet1Id
-          - Subnet2Id
+Description: Private AI API, worker, PostgreSQL, S3, SQS, and OpenSearch Serverless
 
 Parameters:
   ProjectName:
     Type: String
-    Default: fastapi-app
-    Description: Project name for resource naming
-    AllowedPattern: ^[a-z0-9-]+$
-    ConstraintDescription: Must contain only lowercase letters, numbers, and hyphens
-
-  Environment:
+    Default: chatbot-ai
+    AllowedPattern: '[a-z][a-z0-9-]{2,17}'
+  ImageUri:
     Type: String
-    Default: production
-    AllowedValues:
-      - development
-      - staging
-      - production
-    Description: Environment name
-
-  ContainerImage:
-    Type: String
-    Description: Docker image URI (e.g., 123456789012.dkr.ecr.ap-south-1.amazonaws.com/fastapi-app:latest)
-    Default: public.ecr.aws/docker/library/python:3.11-slim
-
-  ContainerPort:
+  ApiDesiredCount:
     Type: Number
-    Default: 8000
-    Description: Port exposed by the container
-
-  HealthCheckPath:
-    Type: String
-    Default: /health
-    Description: Health check endpoint path
-
-  TaskCpu:
-    Type: String
-    Default: '256'
-    AllowedValues:
-      - '256'
-      - '512'
-      - '1024'
-      - '2048'
-      - '4096'
-    Description: Fargate task CPU units (256 = 0.25 vCPU)
-
-  TaskMemory:
-    Type: String
-    Default: '512'
-    AllowedValues:
-      - '512'
-      - '1024'
-      - '2048'
-      - '3072'
-      - '4096'
-      - '5120'
-      - '6144'
-      - '7168'
-      - '8192'
-    Description: Fargate task memory in MB
-
-  DesiredCount:
+    Default: 0
+  WorkerDesiredCount:
     Type: Number
-    Default: 2
-    MinValue: 1
-    MaxValue: 100
-    Description: Desired number of ECS tasks
-
-  MinCapacity:
-    Type: Number
-    Default: 1
-    MinValue: 1
-    MaxValue: 100
-    Description: Minimum number of tasks for auto scaling
-
-  MaxCapacity:
-    Type: Number
-    Default: 10
-    MinValue: 1
-    MaxValue: 100
-    Description: Maximum number of tasks for auto scaling
-
-  VpcId:
-    Type: AWS::EC2::VPC::Id
-    Description: VPC ID for resources
-
-  Subnet1Id:
-    Type: AWS::EC2::Subnet::Id
-    Description: First subnet ID for ALB and ECS tasks
-
-  Subnet2Id:
-    Type: AWS::EC2::Subnet::Id
-    Description: Second subnet ID for ALB and ECS tasks (must be in different AZ)
-
-  LogRetentionDays:
-    Type: Number
-    Default: 7
-    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, 3653]
-    Description: CloudWatch log retention in days
-
-  CloudFrontPriceClass:
+    Default: 0
+  ChatModelId:
     Type: String
-    Default: PriceClass_All
-    AllowedValues:
-      - PriceClass_100
-      - PriceClass_200
-      - PriceClass_All
-    Description: CloudFront distribution price class
+    Default: google.gemma-4-31b
+  ChatModelRegion:
+    Type: String
+    Default: us-east-1
+  EmbeddingModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+  DatabaseName:
+    Type: String
+    Default: ai_chat
 
 Resources:
-  # ==========================================
-  # ECR Repository
-  # ==========================================
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.77.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc'
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.77.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.77.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.77.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.77.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PublicAssociationA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRoutes
+  PublicAssociationB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRoutes
+  NatAddressA:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+  NatAddressB:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+  NatGatewayA:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatAddressA.AllocationId
+      SubnetId: !Ref PublicSubnetA
+  NatGatewayB:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatAddressB.AllocationId
+      SubnetId: !Ref PublicSubnetB
+  PrivateRoutesA:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  PrivateRoutesB:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  PrivateDefaultA:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRoutesA
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGatewayA
+  PrivateDefaultB:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRoutesB
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGatewayB
+  PrivateAssociationA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRoutesA
+  PrivateAssociationB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRoutesB
 
-  # ECRRepository:
-  #   Type: AWS::ECR::Repository
-  #   Properties:
-  #     RepositoryName: !Ref ProjectName
-  #     ImageScanningConfiguration:
-  #       ScanOnPush: true
-  #     ImageTagMutability: MUTABLE
-  #     LifecyclePolicy:
-  #       LifecyclePolicyText: |
-  #         {
-  #           "rules": [{
-  #             "rulePriority": 1,
-  #             "description": "Keep last 10 images",
-  #             "selection": {
-  #               "tagStatus": "any",
-  #               "countType": "imageCountMoreThan",
-  #               "countNumber": 10
-  #             },
-  #             "action": {
-  #               "type": "expire"
-  #             }
-  #           }]
-  #         }
-  #     Tags:
-  #       - Key: Name
-  #         Value: !Sub ${ProjectName}-ecr
-  #       - Key: Environment
-  #         Value: !Ref Environment
-  #       - Key: Project
-  #         Value: !Ref ProjectName
-
-  # ==========================================
-  # Security Groups
-  # ==========================================
-
-  ALBSecurityGroup:
+  AlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub ${ProjectName}-alb-sg
-      GroupDescription: Security group for Application Load Balancer
-      VpcId: !Ref VpcId
+      GroupDescription: Internal AI API load balancer
+      VpcId: !Ref Vpc
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          CidrIp: 0.0.0.0/0
-          Description: Allow HTTP from internet
+          CidrIp: 10.77.0.0/16
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: AI API and worker tasks
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: RDS PostgreSQL from AI tasks
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
+  AossSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenSearch Serverless VPC endpoint
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
-          CidrIp: 0.0.0.0/0
-          Description: Allow HTTPS from internet
-      SecurityGroupEgress:
-        - IpProtocol: -1
-          CidrIp: 0.0.0.0/0
-          Description: Allow all outbound
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-alb-sg
-        - Key: Environment
-          Value: !Ref Environment
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
 
-  ECSTasksSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
     Properties:
-      GroupName: !Sub ${ProjectName}-ecs-tasks-sg
-      GroupDescription: Security group for ECS tasks
-      VpcId: !Ref VpcId
-      SecurityGroupEgress:
-        - IpProtocol: -1
-          CidrIp: 0.0.0.0/0
-          Description: Allow all outbound
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-ecs-tasks-sg
-        - Key: Environment
-          Value: !Ref Environment
-
-  ECSTasksSecurityGroupIngress:
-    Type: AWS::EC2::SecurityGroupIngress
+      DBSubnetGroupDescription: Private database subnets
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
     Properties:
-      GroupId: !Ref ECSTasksSecurityGroup
-      IpProtocol: tcp
-      FromPort: !Ref ContainerPort
-      ToPort: !Ref ContainerPort
-      SourceSecurityGroupId: !Ref ALBSecurityGroup
-      Description: Allow traffic from ALB
+      Engine: postgres
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      MaxAllocatedStorage: 100
+      StorageEncrypted: true
+      DBName: !Ref DatabaseName
+      MasterUsername: ai_app
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      DeletionProtection: false
+      MultiAZ: false
 
-  # ==========================================
-  # IAM Roles
-  # ==========================================
+  DocumentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+  DocumentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DocumentsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt DocumentsBucket.Arn, !Sub '${DocumentsBucket.Arn}/*']
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+  IngestionDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  IngestionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 3600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt IngestionDeadLetterQueue.Arn
+        maxReceiveCount: 5
 
-  ECSTaskExecutionRole:
+  AossEndpoint:
+    Type: AWS::OpenSearchServerless::VpcEndpoint
+    Properties:
+      Name: !Sub '${ProjectName}-vpce'
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroupIds: [!Ref AossSecurityGroup]
+  VectorEncryptionPolicy:
+    Type: AWS::OpenSearchServerless::SecurityPolicy
+    Properties:
+      Name: !Sub '${ProjectName}-enc'
+      Type: encryption
+      Policy: !Sub '{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"]}],"AWSOwnedKey":true}'
+  VectorNetworkPolicy:
+    Type: AWS::OpenSearchServerless::SecurityPolicy
+    Properties:
+      Name: !Sub '${ProjectName}-net'
+      Type: network
+      Policy: !Sub '[{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"]}],"AllowFromPublic":false,"SourceVPCEs":["${AossEndpoint}"]}]'
+  VectorCollection:
+    Type: AWS::OpenSearchServerless::Collection
+    DependsOn: [VectorEncryptionPolicy, VectorNetworkPolicy]
+    Properties:
+      Name: !Sub '${ProjectName}-vectors'
+      Type: VECTORSEARCH
+
+  ServiceTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+  McpConfigSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      SecretString: '{}'
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterSettings:
+        - Name: containerInsights
+          Value: enabled
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+  WorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+  ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${ProjectName}-ecs-execution-role
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -246,16 +312,17 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-ecs-execution-role
-        - Key: Environment
-          Value: !Ref Environment
-
-  ECSTaskRole:
+      Policies:
+        - PolicyName: ReadTaskSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!GetAtt Database.MasterUserSecret.SecretArn, !Ref ServiceTokenSecret, !Ref McpConfigSecret]
+  ApiTaskRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub ${ProjectName}-ecs-task-role
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -263,456 +330,224 @@ Resources:
             Principal:
               Service: ecs-tasks.amazonaws.com
             Action: sts:AssumeRole
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-ecs-task-role
-        - Key: Environment
-          Value: !Ref Environment
-
-  # Add additional policies for your application
-  # ECSTaskRolePolicy:
-  #   Type: AWS::IAM::Policy
-  #   Properties:
-  #     PolicyName: !Sub ${ProjectName}-task-policy
-  #     Roles:
-  #       - !Ref ECSTaskRole
-  #     PolicyDocument:
-  #       Version: '2012-10-17'
-  #       Statement:
-  #         - Effect: Allow
-  #           Action:
-  #             - s3:GetObject
-  #           Resource: '*'
-
-  # ==========================================
-  # CloudWatch Logs
-  # ==========================================
-
-  LogGroup:
-    Type: AWS::Logs::LogGroup
+      Policies:
+        - PolicyName: ApiAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:AbortMultipartUpload]
+                Resource: !Sub '${DocumentsBucket.Arn}/chatbots/*'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt IngestionQueue.Arn
+              - Effect: Allow
+                Action: aoss:APIAccessAll
+                Resource: !GetAtt VectorCollection.Arn
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${EmbeddingModelId}'
+              - Effect: Allow
+                Action: bedrock-mantle:CreateInference
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    bedrock-mantle:Model: !Ref ChatModelId
+  WorkerTaskRole:
+    Type: AWS::IAM::Role
     Properties:
-      LogGroupName: !Sub /ecs/${ProjectName}
-      RetentionInDays: !Ref LogRetentionDays
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-logs
-        - Key: Environment
-          Value: !Ref Environment
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WorkerAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${DocumentsBucket.Arn}/chatbots/*'
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility]
+                Resource: !GetAtt IngestionQueue.Arn
+              - Effect: Allow
+                Action: aoss:APIAccessAll
+                Resource: !GetAtt VectorCollection.Arn
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${EmbeddingModelId}'
+  VectorDataPolicy:
+    Type: AWS::OpenSearchServerless::AccessPolicy
+    Properties:
+      Name: !Sub '${ProjectName}-data'
+      Type: data
+      Policy: !Sub >-
+        [{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:DescribeIndex","aoss:ReadDocument"]}],"Principal":["${ApiTaskRole.Arn}"]},{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:CreateIndex","aoss:DescribeIndex","aoss:WriteDocument","aoss:UpdateIndex"]}],"Principal":["${WorkerTaskRole.Arn}"]}]
 
-  # ==========================================
-  # Application Load Balancer
-  # ==========================================
-
-  ApplicationLoadBalancer:
+  InternalLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
-      Name: !Sub ${ProjectName}-alb
+      Scheme: internal
       Type: application
-      Scheme: internet-facing
-      IpAddressType: ipv4
-      Subnets:
-        - !Ref Subnet1Id
-        - !Ref Subnet2Id
-      SecurityGroups:
-        - !Ref ALBSecurityGroup
-      LoadBalancerAttributes:
-        - Key: deletion_protection.enabled
-          Value: 'false'
-        - Key: idle_timeout.timeout_seconds
-          Value: '60'
-        - Key: routing.http2.enabled
-          Value: 'true'
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-alb
-        - Key: Environment
-          Value: !Ref Environment
-
-  TargetGroup:
+      Subnets: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+  ApiTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
-      Name: !Sub ${ProjectName}-tg
-      Port: !Ref ContainerPort
-      Protocol: HTTP
+      VpcId: !Ref Vpc
       TargetType: ip
-      VpcId: !Ref VpcId
-      HealthCheckEnabled: true
-      HealthCheckPath: !Ref HealthCheckPath
-      HealthCheckProtocol: HTTP
+      Port: 8000
+      Protocol: HTTP
+      HealthCheckPath: /api/health
       HealthCheckIntervalSeconds: 30
-      HealthCheckTimeoutSeconds: 5
-      HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 3
-      Matcher:
-        HttpCode: '200'
-      TargetGroupAttributes:
-        - Key: deregistration_delay.timeout_seconds
-          Value: '30'
-        - Key: stickiness.enabled
-          Value: 'false'
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-tg
-        - Key: Environment
-          Value: !Ref Environment
-
-  ALBListener:
+  ApiListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
-      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      LoadBalancerArn: !Ref InternalLoadBalancer
       Port: 80
       Protocol: HTTP
       DefaultActions:
         - Type: forward
-          TargetGroupArn: !Ref TargetGroup
-
-  # ==========================================
-  # ECS Cluster
-  # ==========================================
-
-  ECSCluster:
-    Type: AWS::ECS::Cluster
-    Properties:
-      ClusterName: !Sub ${ProjectName}-cluster
-      ClusterSettings:
-        - Name: containerInsights
-          Value: enabled
-      CapacityProviders:
-        - FARGATE
-        - FARGATE_SPOT
-      DefaultCapacityProviderStrategy:
-        - CapacityProvider: FARGATE
-          Weight: 1
-          Base: 1
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-cluster
-        - Key: Environment
-          Value: !Ref Environment
-
-  # ==========================================
-  # ECS Task Definition
-  # ==========================================
-
-  TaskDefinition:
+          TargetGroupArn: !Ref ApiTargetGroup
+  ApiTask:
     Type: AWS::ECS::TaskDefinition
     Properties:
-      Family: !Sub ${ProjectName}-task
+      Family: !Sub '${ProjectName}-api'
+      Cpu: '512'
+      Memory: '1024'
       NetworkMode: awsvpc
-      RequiresCompatibilities:
-        - FARGATE
-      Cpu: !Ref TaskCpu
-      Memory: !Ref TaskMemory
-      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
-      TaskRoleArn: !GetAtt ECSTaskRole.Arn
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt ApiTaskRole.Arn
       ContainerDefinitions:
-        - Name: !Sub ${ProjectName}-container
-          Image: !Ref ContainerImage
+        - Name: api
+          Image: !Ref ImageUri
           Essential: true
           PortMappings:
-            - ContainerPort: !Ref ContainerPort
-              Protocol: tcp
+            - ContainerPort: 8000
           Environment:
-            - Name: ENVIRONMENT
-              Value: !Ref Environment
-            - Name: AWS_REGION
-              Value: !Ref AWS::Region
-            - Name: PORT
-              Value: !Ref ContainerPort
+            - {Name: AWS_REGION, Value: !Ref 'AWS::Region'}
+            - {Name: BEDROCK_REGION, Value: !Ref ChatModelRegion}
+            - {Name: BEDROCK_CHAT_MODEL_ID, Value: !Ref ChatModelId}
+            - {Name: EMBEDDING_MODEL, Value: !Ref EmbeddingModelId}
+            - {Name: EMBEDDING_MODEL_REGION, Value: !Ref 'AWS::Region'}
+            - {Name: OPENSEARCH_ENDPOINT, Value: !GetAtt VectorCollection.CollectionEndpoint}
+            - {Name: AWS_S3_BUCKET, Value: !Ref DocumentsBucket}
+            - {Name: AWS_SQS_QUEUE_URL, Value: !Ref IngestionQueue}
+            - {Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address}
+            - {Name: DB_NAME, Value: !Ref DatabaseName}
+            - {Name: DB_USER, Value: ai_app}
+          Secrets:
+            - {Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::'}
+            - {Name: AI_SERVICE_TOKEN, ValueFrom: !Ref ServiceTokenSecret}
+            - {Name: MCP_SERVERS_JSON, ValueFrom: !Ref McpConfigSecret}
           LogConfiguration:
             LogDriver: awslogs
             Options:
-              awslogs-group: !Ref LogGroup
-              awslogs-region: !Ref AWS::Region
-              awslogs-stream-prefix: ecs
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-task
-        - Key: Environment
-          Value: !Ref Environment
-
-  # ==========================================
-  # ECS Service
-  # ==========================================
-
-  ECSService:
-    Type: AWS::ECS::Service
-    DependsOn:
-      - ALBListener
+              awslogs-group: !Ref ApiLogGroup
+              awslogs-region: !Ref 'AWS::Region'
+              awslogs-stream-prefix: api
+  WorkerTask:
+    Type: AWS::ECS::TaskDefinition
     Properties:
-      ServiceName: !Sub ${ProjectName}-service
-      Cluster: !Ref ECSCluster
-      TaskDefinition: !Ref TaskDefinition
-      DesiredCount: !Ref DesiredCount
+      Family: !Sub '${ProjectName}-worker'
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt WorkerTaskRole.Arn
+      ContainerDefinitions:
+        - Name: worker
+          Image: !Ref ImageUri
+          Essential: true
+          Command: [python, -m, worker.main]
+          Environment:
+            - {Name: AWS_REGION, Value: !Ref 'AWS::Region'}
+            - {Name: EMBEDDING_MODEL, Value: !Ref EmbeddingModelId}
+            - {Name: EMBEDDING_MODEL_REGION, Value: !Ref 'AWS::Region'}
+            - {Name: OPENSEARCH_ENDPOINT, Value: !GetAtt VectorCollection.CollectionEndpoint}
+            - {Name: AWS_S3_BUCKET, Value: !Ref DocumentsBucket}
+            - {Name: AWS_SQS_QUEUE_URL, Value: !Ref IngestionQueue}
+            - {Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address}
+            - {Name: DB_NAME, Value: !Ref DatabaseName}
+            - {Name: DB_USER, Value: ai_app}
+          Secrets:
+            - {Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::'}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref WorkerLogGroup
+              awslogs-region: !Ref 'AWS::Region'
+              awslogs-stream-prefix: worker
+  ApiService:
+    Type: AWS::ECS::Service
+    DependsOn: [ApiListener, VectorDataPolicy]
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref ApiTask
+      DesiredCount: !Ref ApiDesiredCount
       LaunchType: FARGATE
       NetworkConfiguration:
         AwsvpcConfiguration:
-          AssignPublicIp: ENABLED
-          Subnets:
-            - !Ref Subnet1Id
-            - !Ref Subnet2Id
-          SecurityGroups:
-            - !Ref ECSTasksSecurityGroup
+          AssignPublicIp: DISABLED
+          Subnets: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+          SecurityGroups: [!Ref TaskSecurityGroup]
       LoadBalancers:
-        - ContainerName: !Sub ${ProjectName}-container
-          ContainerPort: !Ref ContainerPort
-          TargetGroupArn: !Ref TargetGroup
-      HealthCheckGracePeriodSeconds: 60
-      DeploymentConfiguration:
-        MaximumPercent: 200
-        MinimumHealthyPercent: 100
-        DeploymentCircuitBreaker:
-          Enable: true
-          Rollback: true
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-service
-        - Key: Environment
-          Value: !Ref Environment
-
-  # ==========================================
-  # Auto Scaling
-  # ==========================================
-
-  AutoScalingTarget:
-    Type: AWS::ApplicationAutoScaling::ScalableTarget
+        - ContainerName: api
+          ContainerPort: 8000
+          TargetGroupArn: !Ref ApiTargetGroup
+      HealthCheckGracePeriodSeconds: 90
+  WorkerService:
+    Type: AWS::ECS::Service
+    DependsOn: VectorDataPolicy
     Properties:
-      MaxCapacity: !Ref MaxCapacity
-      MinCapacity: !Ref MinCapacity
-      ResourceId: !Sub service/${ECSCluster}/${ECSService.Name}
-      RoleARN: !Sub arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService
-      ScalableDimension: ecs:service:DesiredCount
-      ServiceNamespace: ecs
-
-  AutoScalingPolicyCPU:
-    Type: AWS::ApplicationAutoScaling::ScalingPolicy
-    Properties:
-      PolicyName: !Sub ${ProjectName}-cpu-autoscaling
-      PolicyType: TargetTrackingScaling
-      ScalingTargetId: !Ref AutoScalingTarget
-      TargetTrackingScalingPolicyConfiguration:
-        PredefinedMetricSpecification:
-          PredefinedMetricType: ECSServiceAverageCPUUtilization
-        TargetValue: 70.0
-        ScaleInCooldown: 300
-        ScaleOutCooldown: 60
-
-  AutoScalingPolicyMemory:
-    Type: AWS::ApplicationAutoScaling::ScalingPolicy
-    Properties:
-      PolicyName: !Sub ${ProjectName}-memory-autoscaling
-      PolicyType: TargetTrackingScaling
-      ScalingTargetId: !Ref AutoScalingTarget
-      TargetTrackingScalingPolicyConfiguration:
-        PredefinedMetricSpecification:
-          PredefinedMetricType: ECSServiceAverageMemoryUtilization
-        TargetValue: 80.0
-        ScaleInCooldown: 300
-        ScaleOutCooldown: 60
-
-  # ==========================================
-  # CloudFront Distribution
-  # ==========================================
-
-  CloudFrontDistribution:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        Comment: !Sub ${ProjectName} CloudFront Distribution
-        HttpVersion: http2and3
-        PriceClass: !Ref CloudFrontPriceClass
-        Origins:
-          - Id: !Sub ALB-${ProjectName}
-            DomainName: !GetAtt ApplicationLoadBalancer.DNSName
-            CustomOriginConfig:
-              HTTPPort: 80
-              HTTPSPort: 443
-              OriginProtocolPolicy: http-only
-              OriginSSLProtocols:
-                - TLSv1.2
-              OriginReadTimeout: 60
-              OriginKeepaliveTimeout: 5
-        DefaultCacheBehavior:
-          TargetOriginId: !Sub ALB-${ProjectName}
-          ViewerProtocolPolicy: redirect-to-https
-          AllowedMethods:
-            - DELETE
-            - GET
-            - HEAD
-            - OPTIONS
-            - PATCH
-            - POST
-            - PUT
-          CachedMethods:
-            - GET
-            - HEAD
-          Compress: true
-          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # CachingDisabled
-          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3  # AllViewer
-        Restrictions:
-          GeoRestriction:
-            RestrictionType: none
-        ViewerCertificate:
-          CloudFrontDefaultCertificate: true
-          MinimumProtocolVersion: TLSv1.2_2021
-      Tags:
-        - Key: Name
-          Value: !Sub ${ProjectName}-cloudfront
-        - Key: Environment
-          Value: !Ref Environment
-
-  # ==========================================
-  # CloudWatch Alarms
-  # ==========================================
-
-  ALBTargetResponseTimeAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub ${ProjectName}-alb-high-response-time
-      AlarmDescription: Alert when ALB target response time is high
-      MetricName: TargetResponseTime
-      Namespace: AWS/ApplicationELB
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 1
-      ComparisonOperator: GreaterThanThreshold
-      TreatMissingData: notBreaching
-      Dimensions:
-        - Name: LoadBalancer
-          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
-
-  ECSCPUUtilizationAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub ${ProjectName}-ecs-cpu-high
-      AlarmDescription: Alert when ECS CPU utilization is high
-      MetricName: CPUUtilization
-      Namespace: AWS/ECS
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 80
-      ComparisonOperator: GreaterThanThreshold
-      TreatMissingData: notBreaching
-      Dimensions:
-        - Name: ClusterName
-          Value: !Ref ECSCluster
-        - Name: ServiceName
-          Value: !GetAtt ECSService.Name
-
-  ECSMemoryUtilizationAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub ${ProjectName}-ecs-memory-high
-      AlarmDescription: Alert when ECS memory utilization is high
-      MetricName: MemoryUtilization
-      Namespace: AWS/ECS
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 80
-      ComparisonOperator: GreaterThanThreshold
-      TreatMissingData: notBreaching
-      Dimensions:
-        - Name: ClusterName
-          Value: !Ref ECSCluster
-        - Name: ServiceName
-          Value: !GetAtt ECSService.Name
-
-  UnhealthyTargetsAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub ${ProjectName}-unhealthy-targets
-      AlarmDescription: Alert when there are unhealthy targets
-      MetricName: UnHealthyHostCount
-      Namespace: AWS/ApplicationELB
-      Statistic: Average
-      Period: 60
-      EvaluationPeriods: 2
-      Threshold: 1
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      TreatMissingData: notBreaching
-      Dimensions:
-        - Name: TargetGroup
-          Value: !GetAtt TargetGroup.TargetGroupFullName
-        - Name: LoadBalancer
-          Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
-
-# ==========================================
-# Outputs
-# ==========================================
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref WorkerTask
+      DesiredCount: !Ref WorkerDesiredCount
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+          SecurityGroups: [!Ref TaskSecurityGroup]
 
 Outputs:
-  # ECRRepositoryURI:
-  #   Description: ECR Repository URI
-  #   Value: !GetAtt ECRRepository.RepositoryUri
-  #   Export:
-  #     Name: !Sub ${AWS::StackName}-ECRRepositoryURI
-
-  # ECRRepositoryName:
-  #   Description: ECR Repository Name
-  #   Value: !Ref ECRRepository
-  #   Export:
-  #     Name: !Sub ${AWS::StackName}-ECRRepositoryName
-
-  ECSClusterName:
-    Description: ECS Cluster Name
-    Value: !Ref ECSCluster
-    Export:
-      Name: !Sub ${AWS::StackName}-ECSClusterName
-
-  ECSServiceName:
-    Description: ECS Service Name
-    Value: !GetAtt ECSService.Name
-    Export:
-      Name: !Sub ${AWS::StackName}-ECSServiceName
-
-  ALBDNSName:
-    Description: Application Load Balancer DNS Name
-    Value: !GetAtt ApplicationLoadBalancer.DNSName
-    Export:
-      Name: !Sub ${AWS::StackName}-ALBDNSName
-
-  ALBURL:
-    Description: Application Load Balancer URL
-    Value: !Sub http://${ApplicationLoadBalancer.DNSName}
-    Export:
-      Name: !Sub ${AWS::StackName}-ALBURL
-
-  CloudFrontDistributionId:
-    Description: CloudFront Distribution ID
-    Value: !Ref CloudFrontDistribution
-    Export:
-      Name: !Sub ${AWS::StackName}-CloudFrontDistributionId
-
-  CloudFrontDomainName:
-    Description: CloudFront Distribution Domain Name
-    Value: !GetAtt CloudFrontDistribution.DomainName
-    Export:
-      Name: !Sub ${AWS::StackName}-CloudFrontDomainName
-
-  CloudFrontURL:
-    Description: CloudFront URL (HTTPS)
-    Value: !Sub https://${CloudFrontDistribution.DomainName}
-    Export:
-      Name: !Sub ${AWS::StackName}-CloudFrontURL
-
-  HealthCheckURL:
-    Description: Health Check URL
-    Value: !Sub https://${CloudFrontDistribution.DomainName}${HealthCheckPath}
-
-  APIDocsURL:
-    Description: API Documentation URL
-    Value: !Sub https://${CloudFrontDistribution.DomainName}/docs
-
-  CloudWatchLogGroup:
-    Description: CloudWatch Log Group Name
-    Value: !Ref LogGroup
-    Export:
-      Name: !Sub ${AWS::StackName}-LogGroup
-
-  LogsCommand:
-    Description: AWS CLI command to view logs
-    Value: !Sub aws logs tail ${LogGroup} --follow --region ${AWS::Region}
+  InternalApiUrl:
+    Value: !Sub 'http://${InternalLoadBalancer.DNSName}'
+  ClusterArn:
+    Value: !GetAtt Cluster.Arn
+  ApiServiceName:
+    Value: !GetAtt ApiService.Name
+  WorkerServiceName:
+    Value: !GetAtt WorkerService.Name
+  ApiTaskArn:
+    Value: !Ref ApiTask
+  PrivateSubnetA:
+    Value: !Ref PrivateSubnetA
+  PrivateSubnetB:
+    Value: !Ref PrivateSubnetB
+  TaskSecurityGroup:
+    Value: !Ref TaskSecurityGroup
+  DatabaseHost:
+    Value: !GetAtt Database.Endpoint.Address
+  DatabaseName:
+    Value: !Ref DatabaseName
+  DatabaseSecretArn:
+    Value: !GetAtt Database.MasterUserSecret.SecretArn
+  ServiceTokenSecretArn:
+    Value: !Ref ServiceTokenSecret
+  McpConfigSecretArn:
+    Value: !Ref McpConfigSecret
+  DocumentsBucketName:
+    Value: !Ref DocumentsBucket
+  IngestionQueueUrl:
+    Value: !Ref IngestionQueue
+  VectorCollectionEndpoint:
+    Value: !GetAtt VectorCollection.CollectionEndpoint
+  VectorCollectionArn:
+    Value: !GetAtt VectorCollection.Arn

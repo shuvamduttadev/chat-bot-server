@@ -1,128 +1,25 @@
-# Chatbot Backend
+# Private AI chat service
 
-FastAPI backend with SQLAlchemy 2 ORM, Pydantic request/response schemas,
-SQLite/PostgreSQL, Redis ingestion jobs, private S3 document storage, Qdrant
-retrieval, and LangChain Bedrock chat with SNS events and optional HTTP SSE delivery.
+This FastAPI application handles chat completions, document RAG, bounded LangGraph reasoning, static tools, and configured MCP servers. The public Node backend owns registration, JWTs, chatbot creation, widget sessions, rate limits, and conversation history. The React iframe calls Node; Node checks chatbot ownership and calls this service over a private network with `AI_SERVICE_TOKEN`.
 
-## Structure
+The layout follows the RAG pipeline: `app/services/ingestion`, `chunking`, `embeddings`, `vectordb`, `retrieval`, `prompts`, and `llm` contain business logic. `app/mcp` handles approved remote tools and resources. All AI HTTP routes live in `app/api/v1/endpoints/ai.py`; `worker/main.py` runs SQS ingestion. `app/models` contains only tables the AI service reads or writes. Historic public code is archived in `not used/` and excluded from Docker builds. Alembic retains the old schema history so existing databases can migrate.
 
-```text
-app/
-  api/v1/       # Dependencies, router, and active HTTP endpoints
-  core/         # Configuration, logging, shared Bedrock chat models
-  db/           # Declarative base, session lifecycle, column serialization
-  models/       # SQLAlchemy database models
-  schemas/      # Pydantic API contracts
-  services/     # Business logic and external service adapters
-worker/         # Document ingestion process
-alembic/        # Versioned schema migrations
-scripts/        # Database CLI and history maintenance
-tests/         # Isolated unit/API tests and compatibility snapshots
-deployment/    # Docker, Compose, AWS infrastructure scripts
-not used/       # Archived code and reference material; excluded from runtime
+## API
+
+All routes except `/api/health` require `Authorization: Bearer <AI_SERVICE_TOKEN>`. Node must verify tenant ownership before sending any `chatbot_id`. `POST /chat` accepts a message and up to 20 recent turns:
+
+```json
+{"chatbot_id":"00000000-0000-0000-0000-000000000001","message":"What is the refund policy?","history":[{"role":"user","content":"I ordered yesterday"}]}
 ```
 
-The API retains `/v1` routes, `/api/health`, and `/`. OpenAPI is available at
-`/docs`. `main:app` remains a compatibility entry point. New code should import
-ORM models from `app.models` and API schemas from `app.schemas`.
+It returns `answer`, `sources` with document chunk references, and `tools_used`. Retrieval filters vectors by chatbot ID and checks chunk ownership again in RDS. The agent may call static calculator/time tools and deploy-time configured MCP tools, with a bounded step count. Sources identify retrieved chunks; they are references, not a guarantee every sentence is supported.
 
-## Local development
+`POST /v1/knowledge/{chatbot_id}/documents` accepts a `file` multipart upload (`pdf`, `docx`, or `txt`) and returns a queued job. `GET /v1/knowledge/{chatbot_id}/jobs/{job_id}` reports status. The same prefix provides `GET /documents`, `POST /jobs/{job_id}/retry`, and `DELETE /documents/{file_id}`. Deletion hides a document from retrieval through the RDS filter. The worker downloads from S3, extracts text, chunks, embeds with Bedrock Titan Text v2, writes to OpenSearch Serverless, and stores chunk metadata in RDS.
 
-Use Python 3.14 and uv:
+## Development
 
-```sh
-uv sync --locked
-uv run uvicorn app.main:app --reload
-uv run python -m worker.main
-```
+Use Python 3.14+, copy `deployment/aws.env.example` to `.env`, install with `pip install -r requirements.txt`, run `python -m scripts.db upgrade`, then `uvicorn app.main:app --reload`. Run `python -m worker.main` separately. `python -m pytest tests` runs focused tests. `docker compose -f deployment/compose.yml up --build` starts the API, worker, and local PostgreSQL; AWS services still require valid configuration and IAM credentials. Never commit `.env`, service tokens, or AWS keys.
 
-Configure a local `.env` using the variable names in `app/core/config.py`.
-SQLite is supported and is the local default. Set `DATABASE_URL=sqlite:///./app.db`
-in `.env` to use a database file in the repository root. Run
-`uv run python -m scripts.db upgrade` once to create its tables before generating
-new revisions. SQLite schema changes use Alembic batch migrations.
-For PostgreSQL set `DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE`.
-Configure `JWT_SECRET_KEY`, `WIDGET_SECRET_KEY`, `BEDROCK_CHAT_MODEL_ID`,
-`BEDROCK_REGION`, `AWS_SNS_TOPIC_ARN`, and `ALLOWED_ORIGINS`. Ingestion additionally
-needs `REDIS_URL`, `QDRANT_URL`, `AWS_S3_BUCKET`, `AWS_S3_BUCKET_REGION`,
-`EMBEDDING_MODEL`, and AWS credentials/role permissions.
-See [AWS setup and frontend changes](deployment/AWS.md) and
-[example configuration](deployment/aws.env.example). Keep credentials out of Git.
+Important variables are `AI_SERVICE_TOKEN`, `DATABASE_URL` or `DB_HOST`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`, `AWS_REGION`, `BEDROCK_CHAT_MODEL_ID`, `BEDROCK_REGION`, `EMBEDDING_MODEL`, `OPENSEARCH_ENDPOINT`, `AWS_S3_BUCKET`, and `AWS_SQS_QUEUE_URL`. The production template injects these from CloudFormation and Secrets Manager. `MCP_SERVERS_JSON` is a deploy-time map of trusted HTTPS Streamable HTTP servers, optional headers, and allowlisted resource URIs. Do not accept server addresses from chat requests.
 
-`requirements.txt` lists direct runtime dependencies for pip/Docker; `uv.lock`
-locks the complete development dependency graph. Update both dependency
-manifests together and regenerate the lockfile with `uv lock`.
-
-## Database migrations
-
-Run commands from the repository root, targeting the intended database:
-
-```sh
-uv run python -m scripts.db current
-uv run python -m scripts.db history
-uv run python -m scripts.db revision -m "describe schema change"
-uv run python -m scripts.db upgrade --sql   # review generated SQL offline
-uv run python -m scripts.db push           # alias for upgrade head
-uv run python -m scripts.db check          # compare database and ORM metadata
-```
-
-Equivalent Alembic commands are `alembic revision --autogenerate -m "..."`,
-`alembic upgrade head`, and `alembic check`. Apply pending migrations before
-creating a new revision; always review autogenerated changes. Existing migration
-history is retained. The ORM replacement preserves existing column definitions;
-the new migration adds indexes for message history and file listings.
-
-For SQLite, run upgrades against the database directly. `upgrade --sql` is for
-PostgreSQL: SQLite batch migrations need live table reflection and cannot render
-the complete historical chain offline. A revision describes model changes; it
-does not apply them. Use a meaningful message instead of the placeholder
-`"describe change"`.
-
-Some historical migrations differ from the old models in timestamp time zones,
-text types, and string lengths. Review those differences against your deployed
-database before accepting autogenerated reconciliation changes; this refactor
-does not silently alter existing column types.
-
-Rollback one revision with `uv run python -m scripts.db downgrade -1` after
-reviewing its data impact. Alembic has no `flush` command: `Session.flush()` sends
-pending SQL within a transaction, while `commit()` persists it. A database reset
-would destroy data and is deliberately not aliased to `push` or `flush`.
-
-## Validation
-
-```sh
-uv run pytest
-uv run ruff check app worker tests scripts main.py
-uv run ruff format --check app worker tests scripts main.py
-uv build
-```
-
-Tests override `.env` database settings and use isolated SQLite with foreign keys.
-They cover API contracts, ORM columns, authentication, widget ownership, uploads,
-recent context, and migration SQL/index operations. CI additionally runs the
-migration chain and index rollback against PostgreSQL. SQLite tests do not replace
-PostgreSQL integration testing or live AWS service validation.
-
-## Deployment and operational notes
-
-```sh
-docker build -f deployment/Dockerfile -t ai-support .
-docker compose -f deployment/compose.yml up --build
-```
-
-Compose starts PostgreSQL, Redis, Qdrant, a migration job, API, and ingestion worker.
-Its database credentials are development defaults. Run migrations once per release
-before scaling API/worker replicas; review index-build locking on large tables.
-AWS deployment scripts live under `deployment/`; review their account-specific
-parameters before use. GitHub workflow entry points remain under `.github/workflows/`.
-
-Blocking database/SDK work runs outside the async streaming loop. Each background
-operation owns its database session. Bedrock models, SNS, Redis, and S3 clients are reused;
-message context uses the latest configured turns and chunk inserts commit as a
-batch. Browser SSE delivery requires the owning widget cookie. SNS subscribers
-receive versioned events; the Pusher authentication route has been retired.
-
-Chat replies use tracked in-process background tasks: graceful shutdown waits for
-them, but a process crash can still lose an unfinished reply. Durable chat delivery,
-queue recovery, rate limits, load testing, and production monitoring remain deployment
-concerns. No throughput or latency improvement is claimed without a benchmark.
+AWS infrastructure and environment output are documented in [deployment/README.md](deployment/README.md). The default stack is in `ap-south-1`; Gemma 4 currently requires a supported inference region, so its default is `us-east-1`. This sends chat prompts and retrieved context across regions. Change to a Mumbai-supported model when data residency requires Mumbai-only inference.

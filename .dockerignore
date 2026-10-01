@@ -1,13 +1,15 @@
 .git
 .venv
-.venv-aws-check
+.uv-cache
+.pytest_cache
+__pycache__
+*.pyc
 .env
 .env.*
 not used
 tests
 uploads
 history
-**/__pycache__
 *.db
-dist
-.ruff_cache
+*.sqlite
+*.sqlite3

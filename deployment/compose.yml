@@ -7,8 +7,6 @@ x-app: &app
   env_file: ../.env
   environment:
     DATABASE_URL: postgresql://chatbot:chatbot_password@postgres:5432/chatbot_db
-    REDIS_URL: redis://redis:6379/0
-    QDRANT_URL: http://qdrant:6333
   restart: unless-stopped
 
 services:
@@ -25,10 +23,6 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-      qdrant:
-        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=5)"]
       interval: 30s
@@ -40,10 +34,6 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-      qdrant:
-        condition: service_started
   postgres:
     image: postgres:15-alpine
     environment:
@@ -57,20 +47,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes: ["redis_data:/data"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-  qdrant:
-    image: qdrant/qdrant:v1.12.0
-    volumes: ["qdrant_data:/qdrant/storage"]
 
 volumes:
   postgres_data:
-  redis_data:
-  qdrant_data:

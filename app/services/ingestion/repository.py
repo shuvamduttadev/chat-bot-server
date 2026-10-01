@@ -106,6 +106,7 @@ def set_file_status(
     total_chunks: Optional[int] = None,
     total_tokens: Optional[int] = None,
     embedding_model: Optional[str] = None,
+    commit: bool = True,
 ) -> None:
     record = session.get(ChatbotFile, file_id)
     if not record:
@@ -123,7 +124,8 @@ def set_file_status(
     if embedding_model is not None:
         record.embedding_model = embedding_model
     session.add(record)
-    session.commit()
+    if commit:
+        session.commit()
 
 
 def set_job_status(
@@ -135,6 +137,7 @@ def set_job_status(
     error_message: Optional[str] = None,
     started_at: Optional[datetime] = None,
     completed_at: Optional[datetime] = None,
+    commit: bool = True,
 ) -> None:
     job = session.get(IngestionJob, job_id)
     if not job:
@@ -149,7 +152,8 @@ def set_job_status(
     if completed_at is not None:
         job.completed_at = completed_at
     session.add(job)
-    session.commit()
+    if commit:
+        session.commit()
 
 
 def add_chunk(
@@ -161,7 +165,7 @@ def add_chunk(
     chunk_text: str,
     token_count: int,
     embedding_model: Optional[str],
-    qdrant_point_id: str,
+    vector_document_id: str,
     metadata: dict[str, Any],
 ) -> ChatbotFileChunk:
     chunk = ChatbotFileChunk(
@@ -171,7 +175,7 @@ def add_chunk(
         chunk_text=chunk_text,
         token_count=token_count,
         embedding_model=embedding_model,
-        qdrant_point_id=qdrant_point_id,
+        vector_document_id=vector_document_id,
         chunk_metadata=metadata,
     )
     session.add(chunk)
@@ -196,6 +200,6 @@ def get_chunks_by_point_ids(
         .join(ChatbotFile, ChatbotFile.id == ChatbotFileChunk.file_id)
         .where(ChatbotFile.deleted_at.is_(None), ChatbotFile.status == "completed")
         .where(ChatbotFileChunk.chatbot_id == chatbot_id)
-        .where(ChatbotFileChunk.qdrant_point_id.in_(point_ids))
+        .where(ChatbotFileChunk.vector_document_id.in_(point_ids))
     )
     return list(session.scalars(stmt).all())

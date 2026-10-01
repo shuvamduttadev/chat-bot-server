@@ -22,7 +22,9 @@ class ChatbotFileChunk(Base):
     chunk_text: Mapped[str] = mapped_column(nullable=False)
     token_count: Mapped[int] = mapped_column(default=0, nullable=False)
     embedding_model: Mapped[Optional[str]] = mapped_column(default=None, nullable=True)
-    qdrant_point_id: Mapped[Optional[str]] = mapped_column(default=None, index=True, nullable=True)
+    vector_document_id: Mapped[Optional[str]] = mapped_column(
+        default=None, index=True, nullable=True
+    )
     chunk_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(
         "metadata", JSON().with_variant(JSONB(), "postgresql"), default=None, nullable=True
     )

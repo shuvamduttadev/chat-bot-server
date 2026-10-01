@@ -13,11 +13,11 @@ test:
 	uv run pytest
 
 lint:
-	uv run ruff check app worker tests scripts main.py
-	uv run ruff format --check app worker tests scripts main.py
+	uv run ruff check app worker tests scripts deployment
+	uv run ruff format --check app worker tests scripts deployment
 
 format:
-	uv run ruff format app worker tests scripts main.py
+	uv run ruff format app worker tests scripts deployment
 
 db-migrate:
 	uv run python -m scripts.db revision -m "$(message)"

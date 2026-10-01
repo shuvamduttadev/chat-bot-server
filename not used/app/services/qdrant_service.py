@@ -26,12 +26,18 @@ def get_qdrant_client() -> QdrantClient:
 def ensure_collection(*, vector_size: int) -> None:
     client = get_qdrant_client()
     collections = client.get_collections()
-    if any(c.name == COLLECTION_NAME for c in collections.collections):
-        return
-    client.create_collection(
-        collection_name=COLLECTION_NAME,
-        vectors_config=qm.VectorParams(size=vector_size, distance=qm.Distance.COSINE),
-    )
+    if not any(c.name == COLLECTION_NAME for c in collections.collections):
+        client.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=qm.VectorParams(size=vector_size, distance=qm.Distance.COSINE),
+        )
+    if "chatbot_id" not in (client.get_collection(COLLECTION_NAME).payload_schema or {}):
+        client.create_payload_index(
+            collection_name=COLLECTION_NAME,
+            field_name="chatbot_id",
+            field_schema=qm.PayloadSchemaType.KEYWORD,
+            wait=True,
+        )
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,8 @@ def search(
     limit: int,
 ) -> list[SearchResult]:
     client = get_qdrant_client()
+    if not client.collection_exists(COLLECTION_NAME):
+        return []
     query_filter = qm.Filter(
         must=[
             qm.FieldCondition(
