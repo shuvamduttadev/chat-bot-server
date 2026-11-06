@@ -2,16 +2,26 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from botocore.exceptions import BotoCoreError
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from app.api.v1.internal_auth import require_service_token
 from app.core.logger import logger
 from app.schemas.ai_chat import ChatbotConfig, ChatRequest, ChatResponse
+from app.services import bedrock
 from app.services import dynamodb as db
 from app.services.ingestion import service as documents
 from app.services.llm import chat_service
-# dependencies=[Depends(require_service_token)]
+
 router = APIRouter()
+
+
+@router.get("/v1/bedrock/models", tags=["AI chat"])
+def list_bedrock_models() -> list[dict[str, str]]:
+    try:
+        return bedrock.list_available_models()
+    except BotoCoreError as exc:
+        logger.exception("Unable to list Bedrock models")
+        raise HTTPException(status_code=502, detail="Unable to retrieve Bedrock models") from exc
 
 
 @router.put("/v1/chatbots/{chatbot_id}", tags=["AI chat"])

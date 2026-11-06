@@ -23,6 +23,8 @@ All routes except health checks require the internal service token. First regist
 
 `GET /v1/chatbots/{chatbot_id}/conversations/{conversation_id}` returns stored turns. `GET /v1/chatbots/{chatbot_id}/analytics` returns the chat count. The trusted Node backend must verify access to the chatbot and conversation before calling these routes.
 
+`GET /v1/bedrock/models` returns the foundation models available in the configured AWS region as `model_name` and `model_id` pairs. Configure `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` in the environment; the region defaults to `ap-south-1`.
+
 `POST /v1/knowledge/{chatbot_id}/documents` uploads a PDF, DOCX, or TXT file and returns a job ID. The same prefix supports document listing, job status/retry, and document deletion. Deletion marks the DynamoDB record deleted, removes matching OpenSearch vectors, and deletes the S3 source object. SQS drives the ingestion worker.
 
 ## Development
