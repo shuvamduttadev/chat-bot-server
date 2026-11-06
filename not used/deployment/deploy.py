@@ -30,14 +30,7 @@ def print_environment(
     rows = [
         ("AI_INTERNAL_URL", values["InternalApiUrl"], "Node backend, within the VPC"),
         ("AI_SERVICE_TOKEN", values["ServiceTokenSecretArn"], "Read secret; never send to browser"),
-        (
-            "DATABASE_URL",
-            f"postgresql://ai_app:<secret>@{values['DatabaseHost']}:5432/{values['DatabaseName']}",
-            "Password from DatabaseSecretArn",
-        ),
-        ("DATABASE_SECRET_ARN", values["DatabaseSecretArn"], "RDS-managed master password"),
-        ("DB_HOST", values["DatabaseHost"], "Injected into ECS task"),
-        ("DB_NAME", values["DatabaseName"], "Injected into ECS task"),
+        ("DYNAMODB_TABLE", values["DynamoDbTableName"], "Chatbots, conversations, analytics, jobs, metadata"),
         ("AWS_REGION", region, "Infrastructure, S3, SQS, embeddings"),
         ("BEDROCK_CHAT_MODEL_ID", chat_model, "Gemma 4 or selected model"),
         ("BEDROCK_REGION", chat_region, "Inference processing region"),
@@ -146,40 +139,6 @@ def main() -> None:
         cf.get_waiter("stack_create_complete").wait(StackName=args.stack)
 
     values = outputs(cf.describe_stacks(StackName=args.stack)["Stacks"][0])
-    migration = ecs.run_task(
-        cluster=values["ClusterArn"],
-        taskDefinition=values["ApiTaskArn"],
-        launchType="FARGATE",
-        count=1,
-        overrides={
-            "containerOverrides": [
-                {
-                    "name": "api",
-                    "command": [
-                        "python",
-                        "-m",
-                        "scripts.db",
-                        "upgrade",
-                    ],
-                }
-            ]
-        },
-        networkConfiguration={
-            "awsvpcConfiguration": {
-                "subnets": [values["PrivateSubnetA"], values["PrivateSubnetB"]],
-                "securityGroups": [values["TaskSecurityGroup"]],
-                "assignPublicIp": "DISABLED",
-            }
-        },
-    )
-    if migration.get("failures") or not migration.get("tasks"):
-        raise RuntimeError(f"Could not start database migration: {migration.get('failures')}")
-    task_arn = migration["tasks"][0]["taskArn"]
-    ecs.get_waiter("tasks_stopped").wait(cluster=values["ClusterArn"], tasks=[task_arn])
-    task = ecs.describe_tasks(cluster=values["ClusterArn"], tasks=[task_arn])["tasks"][0]
-    if task["containers"][0].get("exitCode") != 0:
-        raise RuntimeError(f"Database migration failed: {task.get('stoppedReason')}")
-
     cf.update_stack(
         StackName=args.stack,
         UsePreviousTemplate=True,

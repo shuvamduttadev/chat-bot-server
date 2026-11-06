@@ -66,6 +66,10 @@ def download_to_path(*, key: str, path: Path) -> None:
     client.download_file(Bucket=bucket, Key=key, Filename=str(path))
 
 
+def delete_object(*, key: str) -> None:
+    get_s3_client().delete_object(Bucket=_require_bucket(), Key=key)
+
+
 def create_download_url(*, key: str, expires_in: int = 300) -> str:
     if not 1 <= expires_in <= 3600:
         raise ValueError("Download expiry must be between 1 and 3600 seconds.")

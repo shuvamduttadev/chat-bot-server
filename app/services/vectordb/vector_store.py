@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import boto3
 from opensearchpy import AWSV4SignerAuth, OpenSearch, RequestsHttpConnection
 
-from app.core.config import AWS_REGION, OPENSEARCH_ENDPOINT, OPENSEARCH_INDEX
+from app.core.config import AWS_REGION, MAX_DOCUMENT_CHUNKS, OPENSEARCH_ENDPOINT, OPENSEARCH_INDEX
 
 
 @dataclass(frozen=True)
@@ -111,6 +111,25 @@ def upsert_points(points: list[VectorPoint]) -> None:
     response = get_client().bulk(body="\n".join(lines) + "\n")
     if response.get("errors"):
         raise RuntimeError("OpenSearch rejected one or more vector documents")
+
+
+def delete_file_points(chatbot_id: str, file_id: str) -> None:
+    client = get_client()
+    if client.indices.exists(index=OPENSEARCH_INDEX):
+        result = client.search(
+            index=OPENSEARCH_INDEX,
+            body={"size": MAX_DOCUMENT_CHUNKS, "_source": False,
+                  "query": {"bool": {"filter": [
+                      {"term": {"chatbot_id": chatbot_id}}, {"term": {"file_id": file_id}},
+                  ]}}},
+        )
+        hits = result["hits"]["hits"]
+        if hits:
+            lines = [json.dumps({"delete": {"_index": OPENSEARCH_INDEX, "_id": hit["_id"]}})
+                     for hit in hits]
+            response = client.bulk(body="\n".join(lines) + "\n")
+            if response.get("errors"):
+                raise RuntimeError("OpenSearch rejected one or more vector deletions")
 
 
 def search(*, query_vector: list[float], chatbot_id: str, limit: int) -> list[SearchResult]:

@@ -1,25 +1,32 @@
 # Private AI chat service
 
-This FastAPI application handles chat completions, document RAG, bounded LangGraph reasoning, static tools, and configured MCP servers. The public Node backend owns registration, JWTs, chatbot creation, widget sessions, rate limits, and conversation history. The React iframe calls Node; Node checks chatbot ownership and calls this service over a private network with `AI_SERVICE_TOKEN`.
+This FastAPI service handles chat, document ingestion, and retrieval for a trusted Node backend. The Node backend authenticates users, checks chatbot ownership, and calls this service with `Authorization: Bearer <AI_SERVICE_TOKEN>`. The browser must not call this API directly.
 
-The layout follows the RAG pipeline: `app/services/ingestion`, `chunking`, `embeddings`, `vectordb`, `retrieval`, `prompts`, and `llm` contain business logic. `app/mcp` handles approved remote tools and resources. All AI HTTP routes live in `app/api/v1/endpoints/ai.py`; `worker/main.py` runs SQS ingestion. `app/models` contains only tables the AI service reads or writes. Historic public code is archived in `not used/` and excluded from Docker builds. Alembic retains the old schema history so existing databases can migrate.
+## Storage
+
+- DynamoDB stores chatbot configuration, chat turns, usage counts, document metadata, ingestion jobs, and extracted chunk text/metadata. The table uses `pk` and `sk` string keys; all records are partitioned by `BOT#<chatbot_id>`.
+- S3 stores uploaded source documents under `chatbots/<chatbot_id>/files/`.
+- OpenSearch Serverless stores vectors and tenant identifiers for semantic search. Retrieval confirms each hit against the DynamoDB document status.
+- SQS hands ingestion jobs to the worker.
+
+The CloudFormation deployment creates these resources. SQLAlchemy models and Alembic migrations are archived under `not used/`. This change does **not** transfer existing SQL data. Export and import any production data before switching traffic.
 
 ## API
 
-All routes except `/api/health` require `Authorization: Bearer <AI_SERVICE_TOKEN>`. Node must verify tenant ownership before sending any `chatbot_id`. `POST /chat` accepts a message and up to 20 recent turns:
+All routes except health checks require the internal service token. First register each chatbot with `PUT /v1/chatbots/{chatbot_id}` and a body such as `{"status":"active","model_name":null,"model_region":null}`. The Node backend should call this when it creates or updates a chatbot. Calls for unknown or inactive chatbots return 404.
+
+`POST /chat` accepts a message and an optional `conversation_id`. A new UUID is returned when one is omitted. With an existing ID, the service loads the latest 20 stored turns unless the request explicitly supplies `history`. It saves the new user and assistant turns, then increments `chat_count` in DynamoDB. Example:
 
 ```json
-{"chatbot_id":"00000000-0000-0000-0000-000000000001","message":"What is the refund policy?","history":[{"role":"user","content":"I ordered yesterday"}]}
+{"chatbot_id":"00000000-0000-0000-0000-000000000001","conversation_id":"00000000-0000-0000-0000-000000000002","message":"What is the refund policy?"}
 ```
 
-It returns `answer`, `sources` with document chunk references, and `tools_used`. Retrieval filters vectors by chatbot ID and checks chunk ownership again in RDS. The agent may call static calculator/time tools and deploy-time configured MCP tools, with a bounded step count. Sources identify retrieved chunks; they are references, not a guarantee every sentence is supported.
+`GET /v1/chatbots/{chatbot_id}/conversations/{conversation_id}` returns stored turns. `GET /v1/chatbots/{chatbot_id}/analytics` returns the chat count. The trusted Node backend must verify access to the chatbot and conversation before calling these routes.
 
-`POST /v1/knowledge/{chatbot_id}/documents` accepts a `file` multipart upload (`pdf`, `docx`, or `txt`) and returns a queued job. `GET /v1/knowledge/{chatbot_id}/jobs/{job_id}` reports status. The same prefix provides `GET /documents`, `POST /jobs/{job_id}/retry`, and `DELETE /documents/{file_id}`. Deletion hides a document from retrieval through the RDS filter. The worker downloads from S3, extracts text, chunks, embeds with Bedrock Titan Text v2, writes to OpenSearch Serverless, and stores chunk metadata in RDS.
+`POST /v1/knowledge/{chatbot_id}/documents` uploads a PDF, DOCX, or TXT file and returns a job ID. The same prefix supports document listing, job status/retry, and document deletion. Deletion marks the DynamoDB record deleted, removes matching OpenSearch vectors, and deletes the S3 source object. SQS drives the ingestion worker.
 
 ## Development
 
-Use Python 3.14+, copy `deployment/aws.env.example` to `.env`, install with `pip install -r requirements.txt`, run `python -m scripts.db upgrade`, then `uvicorn app.main:app --reload`. Run `python -m worker.main` separately. `python -m pytest tests` runs focused tests. `docker compose -f deployment/compose.yml up --build` starts the API, worker, and local PostgreSQL; AWS services still require valid configuration and IAM credentials. Never commit `.env`, service tokens, or AWS keys.
+Use Python 3.14+, copy `deployment/aws.env.example` to `.env`, install with `pip install -r requirements.txt`, then start `uvicorn app.main:app --reload` and `python -m worker.main`. Set `DYNAMODB_TABLE`, `AWS_S3_BUCKET`, `AWS_SQS_QUEUE_URL`, `OPENSEARCH_ENDPOINT`, the model IDs, and AWS credentials. `docker compose -f deployment/compose.yml up --build` starts the API and worker; AWS storage services must already exist. Run `python -m pytest` for tests.
 
-Important variables are `AI_SERVICE_TOKEN`, `DATABASE_URL` or `DB_HOST`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`, `AWS_REGION`, `BEDROCK_CHAT_MODEL_ID`, `BEDROCK_REGION`, `EMBEDDING_MODEL`, `OPENSEARCH_ENDPOINT`, `AWS_S3_BUCKET`, and `AWS_SQS_QUEUE_URL`. The production template injects these from CloudFormation and Secrets Manager. `MCP_SERVERS_JSON` is a deploy-time map of trusted HTTPS Streamable HTTP servers, optional headers, and allowlisted resource URIs. Do not accept server addresses from chat requests.
-
-AWS infrastructure and environment output are documented in [deployment/README.md](deployment/README.md). The default stack is in `ap-south-1`; Gemma 4 currently requires a supported inference region, so its default is `us-east-1`. This sends chat prompts and retrieved context across regions. Change to a Mumbai-supported model when data residency requires Mumbai-only inference.
+See [deployment/README.md](deployment/README.md) for the `deployment/deploy.sh` and `deployment/destroy.sh` commands. The default inference model may run in a region different from the storage region; choose regions to match your requirements.

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from urllib.parse import quote_plus
 
 SERVER_ROOT = Path(__file__).resolve().parents[2]
 DOTENV_PATH = SERVER_ROOT / ".env"
@@ -30,14 +29,7 @@ SYSTEM_PROMPT = os.getenv(
 )
 MAX_FILE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20"))
 
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-if not DATABASE_URL and os.getenv("DB_HOST"):
-    db_user = quote_plus(os.getenv("DB_USER", "ai_app"))
-    db_password = quote_plus(os.environ["DB_PASSWORD"])
-    db_host = os.environ["DB_HOST"]
-    db_name = os.getenv("DB_NAME", "ai_chat")
-    DATABASE_URL = f"postgresql://{db_user}:{db_password}@{db_host}:5432/{db_name}"
-DATABASE_URL = DATABASE_URL or "sqlite:///./app.db"
+DYNAMODB_TABLE = os.getenv("DYNAMODB_TABLE", "").strip()
 
 # RAG / uploaded file knowledge system
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "").strip()

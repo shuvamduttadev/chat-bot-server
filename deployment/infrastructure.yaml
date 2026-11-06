@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Private AI API, worker, PostgreSQL, S3, SQS, and OpenSearch Serverless
+Description: Private AI API, worker, DynamoDB, S3, SQS, and OpenSearch Serverless
 
 Parameters:
   ProjectName:
@@ -23,9 +23,6 @@ Parameters:
   EmbeddingModelId:
     Type: String
     Default: amazon.titan-embed-text-v2:0
-  DatabaseName:
-    Type: String
-    Default: ai_chat
 
 Resources:
   Vpc:
@@ -162,16 +159,6 @@ Resources:
           FromPort: 8000
           ToPort: 8000
           SourceSecurityGroupId: !Ref AlbSecurityGroup
-  DatabaseSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: RDS PostgreSQL from AI tasks
-      VpcId: !Ref Vpc
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 5432
-          ToPort: 5432
-          SourceSecurityGroupId: !Ref TaskSecurityGroup
   AossSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -183,29 +170,20 @@ Resources:
           ToPort: 443
           SourceSecurityGroupId: !Ref TaskSecurityGroup
 
-  DatabaseSubnets:
-    Type: AWS::RDS::DBSubnetGroup
+  DataTable:
+    Type: AWS::DynamoDB::Table
     Properties:
-      DBSubnetGroupDescription: Private database subnets
-      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
-  Database:
-    Type: AWS::RDS::DBInstance
-    DeletionPolicy: Delete
-    Properties:
-      Engine: postgres
-      DBInstanceClass: db.t4g.micro
-      AllocatedStorage: '20'
-      MaxAllocatedStorage: 100
-      StorageEncrypted: true
-      DBName: !Ref DatabaseName
-      MasterUsername: ai_app
-      ManageMasterUserPassword: true
-      DBSubnetGroupName: !Ref DatabaseSubnets
-      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
-      PubliclyAccessible: false
-      BackupRetentionPeriod: 7
-      DeletionProtection: false
-      MultiAZ: false
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
 
   DocumentsBucket:
     Type: AWS::S3::Bucket
@@ -222,6 +200,11 @@ Resources:
         RestrictPublicBuckets: true
       VersioningConfiguration:
         Status: Enabled
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
   DocumentsBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -319,7 +302,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!GetAtt Database.MasterUserSecret.SecretArn, !Ref ServiceTokenSecret, !Ref McpConfigSecret]
+                Resource: [!Ref ServiceTokenSecret, !Ref McpConfigSecret]
   ApiTaskRole:
     Type: AWS::IAM::Role
     Properties:
@@ -336,8 +319,11 @@ Resources:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
-                Action: [s3:PutObject, s3:AbortMultipartUpload]
+                Action: [s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload]
                 Resource: !Sub '${DocumentsBucket.Arn}/chatbots/*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt DataTable.Arn
               - Effect: Allow
                 Action: sqs:SendMessage
                 Resource: !GetAtt IngestionQueue.Arn
@@ -372,8 +358,11 @@ Resources:
                 Action: s3:GetObject
                 Resource: !Sub '${DocumentsBucket.Arn}/chatbots/*'
               - Effect: Allow
-                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility]
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility, sqs:SendMessage]
                 Resource: !GetAtt IngestionQueue.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt DataTable.Arn
               - Effect: Allow
                 Action: aoss:APIAccessAll
                 Resource: !GetAtt VectorCollection.Arn
@@ -386,7 +375,7 @@ Resources:
       Name: !Sub '${ProjectName}-data'
       Type: data
       Policy: !Sub >-
-        [{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:DescribeIndex","aoss:ReadDocument"]}],"Principal":["${ApiTaskRole.Arn}"]},{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:CreateIndex","aoss:DescribeIndex","aoss:WriteDocument","aoss:UpdateIndex"]}],"Principal":["${WorkerTaskRole.Arn}"]}]
+        [{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:DescribeIndex","aoss:ReadDocument","aoss:WriteDocument"]}],"Principal":["${ApiTaskRole.Arn}" ]},{"Rules":[{"ResourceType":"collection","Resource":["collection/${ProjectName}-vectors"],"Permission":["aoss:DescribeCollectionItems"]},{"ResourceType":"index","Resource":["index/${ProjectName}-vectors/*"],"Permission":["aoss:CreateIndex","aoss:DescribeIndex","aoss:WriteDocument","aoss:UpdateIndex"]}],"Principal":["${WorkerTaskRole.Arn}"]}]
 
   InternalLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
@@ -438,11 +427,8 @@ Resources:
             - {Name: OPENSEARCH_ENDPOINT, Value: !GetAtt VectorCollection.CollectionEndpoint}
             - {Name: AWS_S3_BUCKET, Value: !Ref DocumentsBucket}
             - {Name: AWS_SQS_QUEUE_URL, Value: !Ref IngestionQueue}
-            - {Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address}
-            - {Name: DB_NAME, Value: !Ref DatabaseName}
-            - {Name: DB_USER, Value: ai_app}
+            - {Name: DYNAMODB_TABLE, Value: !Ref DataTable}
           Secrets:
-            - {Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::'}
             - {Name: AI_SERVICE_TOKEN, ValueFrom: !Ref ServiceTokenSecret}
             - {Name: MCP_SERVERS_JSON, ValueFrom: !Ref McpConfigSecret}
           LogConfiguration:
@@ -473,11 +459,7 @@ Resources:
             - {Name: OPENSEARCH_ENDPOINT, Value: !GetAtt VectorCollection.CollectionEndpoint}
             - {Name: AWS_S3_BUCKET, Value: !Ref DocumentsBucket}
             - {Name: AWS_SQS_QUEUE_URL, Value: !Ref IngestionQueue}
-            - {Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address}
-            - {Name: DB_NAME, Value: !Ref DatabaseName}
-            - {Name: DB_USER, Value: ai_app}
-          Secrets:
-            - {Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::'}
+            - {Name: DYNAMODB_TABLE, Value: !Ref DataTable}
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -517,6 +499,8 @@ Resources:
           SecurityGroups: [!Ref TaskSecurityGroup]
 
 Outputs:
+  EcrRepositoryUri:
+    Value: !GetAtt ImageRepository.RepositoryUri
   InternalApiUrl:
     Value: !Sub 'http://${InternalLoadBalancer.DNSName}'
   ClusterArn:
@@ -533,12 +517,8 @@ Outputs:
     Value: !Ref PrivateSubnetB
   TaskSecurityGroup:
     Value: !Ref TaskSecurityGroup
-  DatabaseHost:
-    Value: !GetAtt Database.Endpoint.Address
-  DatabaseName:
-    Value: !Ref DatabaseName
-  DatabaseSecretArn:
-    Value: !GetAtt Database.MasterUserSecret.SecretArn
+  DynamoDbTableName:
+    Value: !Ref DataTable
   ServiceTokenSecretArn:
     Value: !Ref ServiceTokenSecret
   McpConfigSecretArn:

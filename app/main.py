@@ -18,9 +18,6 @@ async def lifespan(app: FastAPI):
 
     yield  # The app is now running and handling requests
 
-    from app.db.session import engine
-
-    engine.dispose()
     logger.info("%s Stopping (version %s)", APP_NAME, API_VERSION)
 
     # Optional: logic after the yield runs on shutdown
