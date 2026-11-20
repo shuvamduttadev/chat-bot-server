@@ -1,18 +1,15 @@
 import os
-from pathlib import Path
+import json
 
-SERVER_ROOT = Path(__file__).resolve().parents[2]
-DOTENV_PATH = SERVER_ROOT / ".env"
+from dotenv import load_dotenv
 
-if DOTENV_PATH.exists():
-    from dotenv import load_dotenv
-    load_dotenv(dotenv_path=DOTENV_PATH)
+load_dotenv()
+
 
 APP_NAME = "Chatbot"
 API_VERSION = "1.0.0"
 
-AWS_REGION = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "ap-south-1"
-
+AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 BEDROCK_REGION = os.getenv("BEDROCK_REGION", AWS_REGION)
 BEDROCK_CHAT_MODEL_ID = os.getenv("BEDROCK_CHAT_MODEL_ID", "").strip()
 BEDROCK_MAX_TOKENS = int(os.getenv("BEDROCK_MAX_TOKENS", "2048"))
@@ -56,3 +53,27 @@ SEMANTIC_SEARCH_TOP_K = int(os.getenv("SEMANTIC_SEARCH_TOP_K", "5"))
 
 AWS_S3_BUCKET = os.getenv("AWS_S3_BUCKET", "").strip()
 AWS_S3_BUCKET_REGION = os.getenv("AWS_S3_BUCKET_REGION", AWS_REGION).strip() or AWS_REGION
+
+
+def _load_cors_origins() -> list[str]:
+    origins = json.loads(os.getenv("WIDGET_CORS_ORIGINS", "[]"))
+    if not isinstance(origins, list) or not all(isinstance(origin, str) for origin in origins):
+        raise ValueError("WIDGET_CORS_ORIGINS must be a JSON array of strings")
+    return origins
+
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL must be set")
+
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
+WIDGET_JWT_SECRET = os.getenv("WIDGET_JWT_SECRET", "")
+if len(WIDGET_JWT_SECRET) < 32:
+    raise ValueError("WIDGET_JWT_SECRET must be at least 32 characters")
+
+WIDGET_JWT_ALGORITHM = os.getenv("WIDGET_JWT_ALGORITHM", "HS256")
+WIDGET_TOKEN_TTL_DAYS = int(os.getenv("WIDGET_TOKEN_TTL_DAYS", "30"))
+SESSION_IDLE_TIMEOUT_MINUTES = int(os.getenv("SESSION_IDLE_TIMEOUT_MINUTES", "1440"))
+MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "100"))
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() in {"true", "1", "yes", "on"}
+WIDGET_CORS_ORIGINS = _load_cors_origins()

@@ -32,3 +32,16 @@ All routes except health checks require the internal service token. First regist
 Use Python 3.14+, copy `deployment/aws.env.example` to `.env`, install with `pip install -r requirements.txt`, then start `uvicorn app.main:app --reload` and `python -m worker.main`. Set `DYNAMODB_TABLE`, `AWS_S3_BUCKET`, `AWS_SQS_QUEUE_URL`, `OPENSEARCH_ENDPOINT`, the model IDs, and AWS credentials. `docker compose -f deployment/compose.yml up --build` starts the API and worker; AWS storage services must already exist. Run `python -m pytest` for tests.
 
 See [deployment/README.md](deployment/README.md) for the `deployment/deploy.sh` and `deployment/destroy.sh` commands. The default inference model may run in a region different from the storage region; choose regions to match your requirements.
+
+## Widget mount database
+
+Configure `DATABASE_URL` and `WIDGET_JWT_SECRET` (at least 32 characters), then run:
+
+```bash
+alembic upgrade head
+alembic revision --autogenerate -m "describe schema change"
+alembic downgrade -1
+python -m pytest
+```
+
+Migrations run as a deploy step and are never executed at application startup. The existing Prisma-owned `users`, `sessions`, `chatbots`, and `_prisma_migrations` tables are excluded from Alembic autogeneration.
