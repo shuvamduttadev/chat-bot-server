@@ -1,7 +1,4 @@
 """DynamoDB document, job, and chunk records scoped to a chatbot partition."""
-
-from __future__ import annotations
-
 import uuid
 from datetime import datetime
 from typing import Any

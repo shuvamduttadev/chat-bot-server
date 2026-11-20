@@ -17,6 +17,7 @@ async def complete_chat(request: ChatRequest) -> ChatResponse:
     chatbot = await run_in_threadpool(db.chatbot, request.chatbot_id)
     if chatbot is None:
         raise ServiceError(404, "Chatbot not found")
+    
     conversation_id = request.conversation_id or uuid.uuid4()
     history = request.history
     if request.conversation_id and not history:

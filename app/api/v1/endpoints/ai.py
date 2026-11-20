@@ -1,10 +1,8 @@
 """The only AI HTTP route module; business logic lives in app.services."""
 
 import uuid
-
 from botocore.exceptions import BotoCoreError
 from fastapi import APIRouter, File, HTTPException, UploadFile
-
 from app.core.logger import logger
 from app.schemas.ai_chat import ChatbotConfig, ChatRequest, ChatResponse
 from app.services import bedrock
@@ -13,7 +11,6 @@ from app.services.ingestion import service as documents
 from app.services.llm import chat_service
 
 router = APIRouter()
-
 
 @router.get("/v1/bedrock/models", tags=["AI chat"])
 def list_bedrock_models() -> list[dict[str, str]]:
@@ -71,7 +68,6 @@ def upload_document(
         filename=file.filename or "",
         content_type=file.content_type,
     )
-
 
 @router.get("/v1/knowledge/{chatbot_id}/documents", tags=["Knowledge"])
 def list_documents(chatbot_id: uuid.UUID) -> list[dict]:
