@@ -40,6 +40,7 @@ async def mount_widget(
     chatbot = (
         await db.execute(select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.status == "active"))
     ).scalar_one_or_none()
+
     if chatbot is None:
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
@@ -48,9 +49,11 @@ async def mount_widget(
 
     now = datetime.now(timezone.utc)
     claims = decode_widget_token(token)
+
     widget: AgentWidget | None = None
     session: AgentSession | None = None
     messages: list[AgentConversation] = []
+
     is_new_session = False
     is_returning_visitor = False
 
@@ -67,7 +70,6 @@ async def mount_widget(
     if widget is None:
         widget = AgentWidget(
             chatbot_id=chatbot_id,
-            first_parent_origin=parent_origin,
             user_agent=user_agent,
         )
         db.add(widget)

@@ -10,9 +10,9 @@ class MountRequest(BaseModel):
 
 class ChatbotPublic(BaseModel):
     id: uuid.UUID
-    name: str
     agent_name: str
-    avatar_url: str | None
+    agent_avatar: str | None
+    instructions: str
     welcome_message: str | None
 
 

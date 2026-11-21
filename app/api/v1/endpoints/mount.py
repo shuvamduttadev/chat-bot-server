@@ -41,10 +41,10 @@ async def mount(
     response_model = MountResponse(
         chatbot=ChatbotPublic(
             id=result.chatbot.id,
-            name=result.chatbot.name,
             agent_name=result.chatbot.agent_name,
-            avatar_url=result.chatbot.avatar_url,
+            agent_avatar=result.chatbot.agent_avatar,
             welcome_message=result.chatbot.welcome_message,
+            instructions=result.chatbot.instructions,
         ),
         widget=WidgetPublic(id=result.widget.id),
         session=SessionPublic(
