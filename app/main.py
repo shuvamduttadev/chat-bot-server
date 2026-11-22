@@ -31,7 +31,7 @@ app.add_middleware(
     allow_origins=WIDGET_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -81,7 +81,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 async def service_exception_handler(request: Request, exc: ServiceError):
     return JSONResponse(
         status_code=exc.status_code,
-        content={"success": False, "error": {"code": "SERVICE_ERROR", "message": exc.message}},
+        content={"success": False, "error": {"code": exc.code, "message": exc.message}},
     )
 
 

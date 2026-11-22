@@ -1,5 +1,5 @@
-import os
 import json
+import os
 
 from dotenv import load_dotenv
 
@@ -73,6 +73,16 @@ if len(WIDGET_JWT_SECRET) < 32:
 
 WIDGET_JWT_ALGORITHM = os.getenv("WIDGET_JWT_ALGORITHM", "HS256")
 WIDGET_TOKEN_TTL_DAYS = int(os.getenv("WIDGET_TOKEN_TTL_DAYS", "30"))
+ACCESS_JWT_SECRET = os.getenv("ACCESS_JWT_SECRET", WIDGET_JWT_SECRET)
+if len(ACCESS_JWT_SECRET) < 32:
+    raise ValueError("ACCESS_JWT_SECRET must be at least 32 characters")
+ACCESS_JWT_ALGORITHM = os.getenv("ACCESS_JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_TTL_SECONDS = int(os.getenv("ACCESS_TOKEN_TTL_SECONDS", "900"))
+ACCESS_JWT_ISSUER = os.getenv("ACCESS_JWT_ISSUER", "").strip() or None
+ACCESS_JWT_AUDIENCE = os.getenv("ACCESS_JWT_AUDIENCE", "").strip() or None
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "console").lower()
+SES_FROM_EMAIL = os.getenv("SES_FROM_EMAIL", "").strip()
 SESSION_IDLE_TIMEOUT_MINUTES = int(os.getenv("SESSION_IDLE_TIMEOUT_MINUTES", "1440"))
 MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "100"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() in {"true", "1", "yes", "on"}

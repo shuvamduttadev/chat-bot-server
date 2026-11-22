@@ -17,7 +17,7 @@ if config.config_file_name is not None:
 config.set_main_option("sqlalchemy.url", str(DATABASE_URL))
 target_metadata = Base.metadata
 
-SKIPPED_TABLES = {"users", "sessions", "_prisma_migrations"}
+SKIPPED_TABLES = {"sessions", "_prisma_migrations"}
 
 def include_object(object_, name, type_, reflected, compare_to):
     if type_ == "table" and name in SKIPPED_TABLES:
