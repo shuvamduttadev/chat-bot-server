@@ -6,6 +6,10 @@ from app.models.organization import Organization
 from app.models.organization_invitation import OrganizationInvitation
 from app.models.organization_member import OrganizationMember
 from app.models.user import User
+from app.models.knowledge_base import KnowledgeBase
+from app.models.document import Document, DocumentVersion
+from app.models.ingestion_job import IngestionJob
+from app.models.graph_extraction_run import GraphExtractionRun
 
 __all__ = [
     "AgentConversation",
@@ -16,4 +20,9 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "OrganizationInvitation",
+    "KnowledgeBase",
+    "Document",
+    "DocumentVersion",
+    "IngestionJob",
+    "GraphExtractionRun",
 ]

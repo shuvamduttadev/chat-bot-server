@@ -1,179 +1,257 @@
-import os
 import re
 import uuid
+from pathlib import Path
 
 import boto3
 from botocore.config import Config
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import (
+    AWS_S3_BUCKET,
+    AWS_S3_BUCKET_REGION,
+    MAX_DOCUMENT_SIZE_MB,
+    SQS_MAX_RECEIVE_COUNT,
+)
+from app.core.dependencies import get_current_user
+from app.db.session import get_db
+from app.models.chatbot import Chatbot
+from app.models.document import Document, DocumentVersion
+from app.models.ingestion_job import IngestionJob
+from app.models.knowledge_base import KnowledgeBase
+from app.models.organization_member import OrganizationMember
+from app.models.user import User
+
 
 router = APIRouter(prefix="/bots", tags=["documents"])
 
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
-S3_BUCKET = "chatbot.shuvam.dev"
-AWS_REGION = "ap-south-1"
-PRESIGN_EXPIRES_SECONDS = 600  # 10 minutes
-MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB (tune per plan)
-
-# extension -> allowed content type
+PRESIGN_EXPIRES_SECONDS = 900
 ALLOWED_TYPES = {
-    ".pdf": "application/pdf",
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".html": "text/html",
-    ".csv": "text/csv",
+    ".pdf": {"application/pdf"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+    ".txt": {"text/plain"},
+    ".md": {"text/markdown", "text/plain"},
+    ".html": {"text/html", "application/xhtml+xml"},
+    ".csv": {"text/csv"},
 }
 
-# Module-level client: reused across requests.
-# SigV4 is required for presigned POST in most regions.
-s3_client = boto3.client(
-    "s3",
-    region_name=AWS_REGION,
-    config=Config(signature_version="s3v4"),
-)
 
-
-# ---------------------------------------------------------------------------
-# Auth / DB stubs: replace with your real implementations
-# ---------------------------------------------------------------------------
-class CurrentUser(BaseModel):
-    id: str  # used as tenant_id
-
-
-# async def get_current_user() -> CurrentUser:
-#     """Replace with your JWT / session auth dependency."""
-#     # raise NotImplementedError
-#     pass
-
-
-# async def get_bot_for_user(bot_id: str, user: CurrentUser):
-#     """Return the bot only if it belongs to this user, else None."""
-#     # raise NotImplementedError
-#     pass
-
-
-# async def create_document_record(
-#     *, doc_id: str, tenant_id: str, bot_id: str, filename: str, s3_key: str
-# ) -> None:
-#     """Insert a documents row with status=UPLOADING."""
-#     # raise NotImplementedError
-#     pass
-
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
 class UploadUrlRequest(BaseModel):
-    filename: str = Field(..., min_length=1, max_length=255)
-    size_bytes: int = Field(..., gt=0)
+    filename: str = Field(..., min_length=1, max_length=500)
+    content_type: str | None = Field(default=None, max_length=150)
+    size_bytes: int | None = Field(default=None, gt=0)
+    file_size: int | None = Field(default=None, gt=0)
 
 
 class UploadUrlResponse(BaseModel):
     doc_id: str
+    document_id: str
+    document_version_id: str
     upload_url: str
-    fields: dict[str, str]  # must be sent as form fields BEFORE the file
+    fields: dict[str, str]
+    object_key: str
     expires_in: int
     max_size_bytes: int
+    status: str
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def sanitize_filename(name: str) -> str:
-    name = os.path.basename(name)
-    return re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    name = Path(name.replace("\\", "/")).name
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name).strip("._")
+    return name or "document"
 
 
-# ---------------------------------------------------------------------------
-# Route
-# ---------------------------------------------------------------------------
 @router.post("/{bot_id}/documents/upload-url", response_model=UploadUrlResponse)
 async def create_upload_url(
-    bot_id: str,
+    bot_id: uuid.UUID,
     body: UploadUrlRequest,
-    # user: CurrentUser = Depends(get_current_user),
-):
-    # 1. The bot must belong to the logged-in user (prevents cross-tenant writes)
-    # bot = await get_bot_for_user(bot_id, user)
-    # if not bot:
-    #     raise HTTPException(status_code=404, detail="Bot not found")
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UploadUrlResponse:
+    bot = await db.get(Chatbot, bot_id)
+    if bot is None or bot.status != "active":
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "BOT_NOT_FOUND", "message": "Bot not found"},
+        )
 
-    # 2. Validate file type and size
+    result = await db.execute(
+        select(KnowledgeBase).where(
+            KnowledgeBase.agent_id == bot.id,
+            KnowledgeBase.status == "active",
+        )
+    )
+    knowledge_bases = list(result.scalars().all())
+    if not knowledge_bases:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "KNOWLEDGE_BASE_NOT_FOUND",
+                "message": "No active knowledge base exists for this bot",
+            },
+        )
+    if len(knowledge_bases) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "MULTIPLE_KNOWLEDGE_BASES",
+                "message": "Specify a knowledge base before uploading",
+            },
+        )
+
+    knowledge_base = knowledge_bases[0]
+    membership_result = await db.execute(
+        select(OrganizationMember).where(
+            OrganizationMember.organization_id == knowledge_base.organization_id,
+            OrganizationMember.user_id == user.id,
+            OrganizationMember.status == "active",
+        )
+    )
+    membership = membership_result.scalar_one_or_none()
+    if membership is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "ORGANIZATION_NOT_FOUND",
+                "message": "Organization membership not found",
+            },
+        )
+    if membership.role not in {"owner", "admin"} and bot.user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "FORBIDDEN", "message": "Upload permission required"},
+        )
+
     filename = sanitize_filename(body.filename)
-    ext = os.path.splitext(filename)[1].lower()
-    content_type = ALLOWED_TYPES.get(ext)
-    if not content_type:
+    extension = Path(filename).suffix.lower()
+    allowed_content_types = ALLOWED_TYPES.get(extension)
+    if allowed_content_types is None:
         raise HTTPException(
             status_code=415,
-            detail=f"Unsupported file type. Allowed: {', '.join(ALLOWED_TYPES)}",
+            detail={
+                "code": "UNSUPPORTED_FILE_TYPE",
+                "message": "Unsupported document type",
+            },
         )
-    if body.size_bytes > MAX_FILE_SIZE_BYTES:
+
+    content_type = (body.content_type or next(iter(allowed_content_types))).lower()
+    if content_type not in allowed_content_types:
+        raise HTTPException(
+            status_code=415,
+            detail={
+                "code": "CONTENT_TYPE_MISMATCH",
+                "message": "Filename and content type do not match",
+            },
+        )
+
+    file_size = body.file_size if body.file_size is not None else body.size_bytes
+    if file_size is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "file_size or size_bytes is required",
+            },
+        )
+
+    max_size_bytes = MAX_DOCUMENT_SIZE_MB * 1024 * 1024
+    if file_size > max_size_bytes:
         raise HTTPException(
             status_code=413,
-            detail=f"File too large. Max {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB",
+            detail={
+                "code": "FILE_TOO_LARGE",
+                "message": f"Document exceeds {MAX_DOCUMENT_SIZE_MB} MB",
+            },
+        )
+    if not AWS_S3_BUCKET:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "UPLOAD_UNAVAILABLE",
+                "message": "S3 upload storage is not configured",
+            },
         )
 
-    # TODO: enforce plan limits here (file count, total storage) before issuing a URL
-
-    # 3. Build a server-controlled S3 key. The client never chooses the path.
-    doc_id = uuid.uuid4().hex
-    s3_key = f"{bot_id}/{doc_id}/original{ext}"
-
-    # 4. Record the document first so the S3 event handler can find it
-    # await create_document_record(
-    #     doc_id=doc_id,
-    #     tenant_id=user.id,
-    #     bot_id=bot_id,
-    #     filename=filename,
-    #     s3_key=s3_key,
-    # )
-
-    # 5. Presigned POST: S3 itself enforces size range and content type
-    presigned = s3_client.generate_presigned_post(
-        Bucket=S3_BUCKET,
-        Key=s3_key,
-        Fields={"Content-Type": content_type},
-        Conditions=[
-            {"Content-Type": content_type},
-            ["content-length-range", 1, MAX_FILE_SIZE_BYTES],
-        ],
-        ExpiresIn=PRESIGN_EXPIRES_SECONDS,
+    document_id = uuid.uuid4()
+    version_id = uuid.uuid4()
+    object_key = (
+        f"organizations/{knowledge_base.organization_id}/agents/{knowledge_base.agent_id}"
+        f"/knowledge-bases/{knowledge_base.id}/documents/{document_id}"
+        f"/versions/{version_id}/source/{filename}"
     )
 
+    document = Document(
+        id=document_id,
+        organization_id=knowledge_base.organization_id,
+        agent_id=knowledge_base.agent_id,
+        knowledge_base_id=knowledge_base.id,
+        uploaded_by=user.id,
+        filename=filename,
+        content_type=content_type,
+        file_size=file_size,
+        status="pending_upload",
+    )
+    version = DocumentVersion(
+        id=version_id,
+        document_id=document_id,
+        version_number=1,
+        s3_bucket=AWS_S3_BUCKET,
+        s3_key=object_key,
+        status="pending_upload",
+    )
+    job = IngestionJob(
+        organization_id=knowledge_base.organization_id,
+        document_id=document_id,
+        document_version_id=version_id,
+        job_type="document_ingestion",
+        status="queued",
+        attempt_count=0,
+        max_attempts=SQS_MAX_RECEIVE_COUNT,
+        idempotency_key=f"s3:{AWS_S3_BUCKET}:{object_key}",
+    )
+
+    db.add_all([document, version, job])
+    try:
+        await db.flush()
+        client = boto3.client(
+            "s3",
+            region_name=AWS_S3_BUCKET_REGION,
+            config=Config(signature_version="s3v4"),
+        )
+        presigned = client.generate_presigned_post(
+            Bucket=AWS_S3_BUCKET,
+            Key=object_key,
+            Fields={"Content-Type": content_type},
+            Conditions=[
+                {"bucket": AWS_S3_BUCKET},
+                {"key": object_key},
+                {"Content-Type": content_type},
+                ["content-length-range", 1, max_size_bytes],
+            ],
+            ExpiresIn=PRESIGN_EXPIRES_SECONDS,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "UPLOAD_CREATION_FAILED",
+                "message": "Unable to create document upload",
+            },
+        )
+
+    document_id_text = str(document_id)
     return UploadUrlResponse(
-        doc_id=doc_id,
+        doc_id=document_id_text,
+        document_id=document_id_text,
+        document_version_id=str(version_id),
         upload_url=presigned["url"],
         fields=presigned["fields"],
+        object_key=object_key,
         expires_in=PRESIGN_EXPIRES_SECONDS,
-        max_size_bytes=MAX_FILE_SIZE_BYTES,
+        max_size_bytes=max_size_bytes,
+        status="pending_upload",
     )
-
-
-# {
-#   "doc_id": "c4d7717cd9e94cd399a70d4ad2da9652",
-#   "upload_url": "https://s3.ap-south-1.amazonaws.com/chatbot.shuvam.dev",
-#   "fields": {
-#     "Content-Type": "application/pdf",
-#     "key": "test/c4d7717cd9e94cd399a70d4ad2da9652/original.pdf",
-#     "x-amz-algorithm": "AWS4-HMAC-SHA256",
-#     "x-amz-credential": "AKIAW3MECVA3YQQEONMA/20261120/ap-south-1/s3/aws4_request",
-#     "x-amz-date": "20261120T081351Z",
-#     "policy": "eyJleHBpcmF0aW9uIjogIjIwMjYtMTEtMjBUMDg6MjM6NTFaIiwgImNvbmRpdGlvbnMiOiBbeyJDb250ZW50LVR5cGUiOiAiYXBwbGljYXRpb24vcGRmIn0sIFsiY29udGVudC1sZW5ndGgtcmFuZ2UiLCAxLCAyNjIxNDQwMF0sIHsiYnVja2V0IjogImNoYXRib3Quc2h1dmFtLmRldiJ9LCB7ImtleSI6ICJ0ZXN0L2M0ZDc3MTdjZDllOTRjZDM5OWE3MGQ0YWQyZGE5NjUyL29yaWdpbmFsLnBkZiJ9LCB7IngtYW16LWFsZ29yaXRobSI6ICJBV1M0LUhNQUMtU0hBMjU2In0sIHsieC1hbXotY3JlZGVudGlhbCI6ICJBS0lBVzNNRUNWQTNZUVFFT05NQS8yMDI2MTEyMC9hcC1zb3V0aC0xL3MzL2F3czRfcmVxdWVzdCJ9LCB7IngtYW16LWRhdGUiOiAiMjAyNjExMjBUMDgxMzUxWiJ9XX0=",
-#     "x-amz-signature": "c4fde6c57f95f0c4abdeec8412d851580fd975570205246f1905ee98b8af2772"
-#   },
-#   "expires_in": 600,
-#   "max_size_bytes": 26214400
-# }
-
-#     curl -X POST "https://s3.ap-south-1.amazonaws.com/chatbot.shuvam.dev" ^
-#   -F "key=test/c4d7717cd9e94cd399a70d4ad2da9652/original.pdf" ^
-#   -F "Content-Type=application/pdf" ^
-#   -F "x-amz-algorithm=AWS4-HMAC-SHA256" ^
-#   -F "x-amz-credential=AKIAW3MECVA3YQQEONMA/20261120/ap-south-1/s3/aws4_request" ^
-#   -F "x-amz-date=20261120T081351Z" ^
-#   -F "policy=eyJleHBpcmF0aW9uIjogIjIwMjYtMTEtMjBUMDg6MjM6NTFaIiwgImNvbmRpdGlvbnMiOiBbeyJDb250ZW50LVR5cGUiOiAiYXBwbGljYXRpb24vcGRmIn0sIFsiY29udGVudC1sZW5ndGgtcmFuZ2UiLCAxLCAyNjIxNDQwMF0sIHsiYnVja2V0IjogImNoYXRib3Quc2h1dmFtLmRldiJ9LCB7ImtleSI6ICJ0ZXN0L2M0ZDc3MTdjZDllOTRjZDM5OWE3MGQ0YWQyZGE5NjUyL29yaWdpbmFsLnBkZiJ9LCB7IngtYW16LWFsZ29yaXRobSI6ICJBV1M0LUhNQUMtU0hBMjU2In0sIHsieC1hbXotY3JlZGVudGlhbCI6ICJBS0lBVzNNRUNWQTNZUVFFT05NQS8yMDI2MTEyMC9hcC1zb3V0aC0xL3MzL2F3czRfcmVxdWVzdCJ9LCB7IngtYW16LWRhdGUiOiAiMjAyNjExMjBUMDgxMzUxWiJ9XX0=" ^
-#   -F "x-amz-signature=c4fde6c57f95f0c4abdeec8412d851580fd975570205246f1905ee98b8af2772" ^
-#   -F "file=C:\Users\shuva\Downloads\Speed_Math_Foundation_IBPS_RRB.pdf"
